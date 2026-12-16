@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import Sidebar from './components/Sidebar'
 import StudyLibrary from './pages/StudyLibrary'
+import AnalyticsDashboard from './pages/AnalyticsDashboard'
 import type { Study } from './types/study'
 
 export default function App() {
@@ -43,6 +44,12 @@ export default function App() {
             onOpenStudy={openStudy}
             onStudyUpdated={updateActiveStudy}
             onStudyDeleted={clearDeletedStudy}
+          />
+        ) : activePage === 'Analytics Dashboard' && activeStudy ? (
+          <AnalyticsDashboard
+            key={activeStudy.id}
+            study={activeStudy}
+            onChangeStudy={() => setActivePage('Study Library')}
           />
         ) : (
           <div className="mx-auto max-w-[1440px]">

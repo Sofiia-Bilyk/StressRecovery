@@ -17,17 +17,21 @@ const actions = [
   },
   {
     title: 'Explore Example Study',
-    description: 'Explore a published research dataset.',
+    description: 'Roy & Nuamah (2026) · Stress resilience study.',
     icon: Database,
   },
 ]
 
 interface StudyActionsProps {
   onCreate: () => void
+  onExplore: () => void
+  loadingExample: boolean
 }
 
 export default function StudyActions({
   onCreate,
+  onExplore,
+  loadingExample,
 }: StudyActionsProps) {
   return (
     <section
@@ -37,8 +41,14 @@ export default function StudyActions({
       {actions.map(({ title, description, icon: Icon }) => (
         <button
           key={title}
-          disabled={title !== 'Create Study'}
-          onClick={title === 'Create Study' ? onCreate : undefined}
+          disabled={title === 'Import Dataset' || loadingExample}
+          onClick={
+            title === 'Create Study'
+              ? onCreate
+              : title === 'Explore Example Study'
+                ? onExplore
+                : undefined
+          }
           className="
             flex flex-col items-start
             rounded-panel border border-border
@@ -59,7 +69,9 @@ export default function StudyActions({
           </div>
 
           <h2 className="text-base font-semibold">
-            {title}
+            {title === 'Explore Example Study' && loadingExample
+              ? 'Loading example…'
+              : title}
           </h2>
 
           <p className="mt-1 text-sm leading-5 text-muted">

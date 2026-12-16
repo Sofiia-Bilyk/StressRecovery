@@ -8,11 +8,14 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "node --test",
+    "verify:empatica": "node scripts/verifyEmpatica.mjs",
+    "prepare:example": "node scripts/prepareExample.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
     "@tailwindcss/vite": "^4.3.5",
+    "echarts": "^6.1.0",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

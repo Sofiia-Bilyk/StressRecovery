@@ -13,6 +13,7 @@ import StudyActions from '../components/StudyActions'
 import StudyDialog from '../components/StudyDialog'
 import DeleteStudyDialog from '../components/DeleteStudyDialog'
 import { getAllStudies } from '../storage/studyRepository'
+import { loadExampleStudy } from '../storage/exampleRepository'
 import type { Study } from '../types/study'
 
 const columns = [
@@ -45,11 +46,31 @@ export default function StudyLibrary({
   const [deletingStudy, setDeletingStudy] = useState<Study>()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadingExample, setLoadingExample] = useState(false)
+  const [exampleError, setExampleError] = useState('')
   const [search, setSearch] = useState('')
   const [source, setSource] = useState('all')
   const [status, setStatus] = useState('all')
   const [sortKey, setSortKey] = useState<SortKey>('updatedAt')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
+
+  async function handleExploreExample() {
+    if (loadingExample) return
+
+    setLoadingExample(true)
+    setExampleError('')
+
+    try {
+      const study = await loadExampleStudy()
+      onOpenStudy(study)
+    } catch {
+      setExampleError(
+        'Unable to load the example study. Please try again.'
+      )
+    } finally {
+      setLoadingExample(false)
+    }
+  }
 
   function handleSort(key: SortKey) {
     if (key === sortKey) {
@@ -150,7 +171,17 @@ export default function StudyLibrary({
       </header>
 
       {!loading && !loadError && (
-        <StudyActions onCreate={() => setDialogOpen(true)} />
+        <StudyActions
+          onCreate={() => setDialogOpen(true)}
+          onExplore={handleExploreExample}
+          loadingExample={loadingExample}
+        />
+      )}
+
+      {exampleError && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {exampleError}
+        </p>
       )}
 
       {dialogOpen && (
@@ -375,6 +406,28 @@ export default function StudyLibrary({
             </tbody>
           </table>
         </div>
+        {studies.some((study) => study.source === 'example') && (
+          <p className="mt-4 text-xs leading-5 text-muted">
+            Example data provided by{' '}
+            <a
+              href="https://doi.org/10.13026/x3vc-p627"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              Roy & Nuamah (2026), PhysioNet
+            </a>
+            {' · '}
+            <a
+              href="https://opendatacommons.org/licenses/odbl/1-0/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary hover:underline"
+            >
+              ODbL 1.0
+            </a>
+          </p>
+        )}
       </section>
     </div>
   )

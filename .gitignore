@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Downloaded PhysioNet example recordings
+/public/examples/physionet/p01/*.csv
