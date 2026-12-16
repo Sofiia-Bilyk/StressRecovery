@@ -22,7 +22,13 @@ const actions = [
   },
 ]
 
-export default function StudyActions() {
+interface StudyActionsProps {
+  onCreate: () => void
+}
+
+export default function StudyActions({
+  onCreate,
+}: StudyActionsProps) {
   return (
     <section
       aria-label="Study actions"
@@ -31,11 +37,15 @@ export default function StudyActions() {
       {actions.map(({ title, description, icon: Icon }) => (
         <button
           key={title}
-          disabled
+          disabled={title !== 'Create Study'}
+          onClick={title === 'Create Study' ? onCreate : undefined}
           className="
             flex flex-col items-start
             rounded-panel border border-border
             bg-background p-5 text-left
+            transition-colors
+            enabled:hover:border-primary
+            enabled:hover:bg-primary-light/40
             disabled:cursor-not-allowed
           "
         >
