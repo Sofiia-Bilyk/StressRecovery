@@ -57,14 +57,13 @@ export async function getAllStudies(): Promise<Study[]> {
   )
 }
 
-export async function saveStudy(study: Study): Promise<void> {
+export async function saveStudy(study: Study): Promise<Study> {
+  const updated = {...study, updatedAt: new Date().toISOString()}
   await executeStudyRequest(
     'readwrite',
-    store => store.put({
-      ...study,
-      updatedAt: new Date().toISOString(),
-    })
+    store => store.put(updated)
   )
+  return updated
 }
 
 export async function deleteStudy(id: string): Promise<void> {

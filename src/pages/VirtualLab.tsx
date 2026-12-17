@@ -8,6 +8,7 @@ import {
   type Experiment, type Kind, type Phase, type Protocol,
 } from '../lab/protocol'
 import './VirtualLab.css'
+import ParticipantRun from './ParticipantRun'
 
 const kinds = Object.keys(templates) as Kind[]
 function time(seconds: number) {
@@ -31,6 +32,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   const [draft, setDraft] = useState(() => experiment(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [running, setRunning] = useState(false)
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState(0)
   const [adding, setAdding] = useState<Kind>('rating')
@@ -44,8 +46,8 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   const saved = studies.some(s => s.id === draft.id)
 
   useImperativeHandle(ref, () => ({
-    canLeave: () => !saving && (!dirty || window.confirm('Discard unsaved Virtual Lab edits?')),
-  }), [dirty, saving])
+    canLeave: () => !running && !saving && (!dirty || window.confirm('Discard unsaved Virtual Lab edits?')),
+  }), [dirty, saving, running])
 
   useEffect(() => {
     let mounted = true
@@ -56,11 +58,11 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   }, [])
 
   useEffect(() => {
-    if (!dirty) return
+    if (!dirty && !running) return
     function warn(event: BeforeUnloadEvent) { event.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [dirty, running])
 
   function edit(change: Partial<Experiment>) {
     setDraft({...draft, ...change})
@@ -92,9 +94,10 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   async function save() {
     if (!draft.name.trim() || saving) return
     setSaving(true)
-    const study = prepareStudy(draft)
+    let study = prepareStudy(draft)
     try {
-      await (saved ? saveStudy(study) : createStudy(study))
+      if (saved) study = experiment(await saveStudy(study))
+      else await createStudy(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
       setDraft(study)
       onSaved(study)
@@ -106,6 +109,13 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
       setSaving(false)
     }
   }
+
+  if (running) return <ParticipantRun study={draft} close={() => setRunning(false)}
+    saved={study => {
+      setDraft(study)
+      setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
+      onSaved(study)
+    }}/>
 
   if (preview) {
     const p = preview[step]
@@ -140,8 +150,10 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
         <button onClick={() => open(experiment())}><Plus/>New</button>
         <button disabled={!draft.name.trim()} onClick={() => open(duplicate(draft), true)}><Copy/>Use as template</button>
         <button className="primary" disabled={!draft.name.trim()} onClick={save}><Save/>Save draft</button>
+        <button className="primary" disabled={!saved || dirty || !!errors.length} onClick={() => setRunning(true)}>Run session</button>
       </div>
     </header>
+    <p className="text-muted">Save a valid draft to run. Sessions record phase timing and selected task and self-report data only. Camera calibration is skipped.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2>Protocol timeline</h2>
@@ -189,6 +201,14 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
         <p className="text-muted">{phases.filter(isRecovery).map(p => templates[p.kind][0]).join(' → ') || 'No recovery periods'}.
           {' '}{protocol.order === 'Fixed' ? 'Use timeline order.' : protocol.order === 'Randomized' ? 'Choose forward or reverse at random.' : 'Alternate forward and reverse across participants.'}
           {' '}Edit cycles, durations and rating frequency in the protocol builder.</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(['deadline','inhale','exhale'] as const).map((key,i) =>
+            <label key={key}>{['Answer limit','Inhale','Exhale'][i]} (s)
+              <input type="number" min="1" max="60" value={(protocol[key] ?? [6,4,6][i]) || ''}
+                onChange={e => configure({[key]: Number(e.target.value)})}/>
+            </label>)}
+        </div>
+        <p className="text-muted">Insert an optional questionnaire in the builder. Enter one question per line in its instructions. Each uses a 0–10 scale.</p>
         <h2>Planned measurements</h2>
         {Object.entries(sources).map(([source, options]) => <div key={source}>
           <p className="mb-1 text-xs font-medium text-muted">{source}</p>

@@ -42,6 +42,7 @@ export interface Session {
   isDemo: boolean
 
   startedAt: string | null
+  endedAt?: string | null
   durationMs: number | null
 
   phases: ExperimentalPhase[]

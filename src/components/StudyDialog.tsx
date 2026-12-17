@@ -75,7 +75,7 @@ export default function StudyDialog({
 
     try {
       if (isEditing) {
-        await saveStudy(updatedStudy)
+        updatedStudy.updatedAt = (await saveStudy(updatedStudy)).updatedAt
       } else {
         await createStudy(updatedStudy)
       }

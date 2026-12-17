@@ -41,7 +41,7 @@ test('Study round trip retains conditions and template reuse excludes identities
   assert.equal(copy.protocol.participantCode, '')
   assert.deepEqual(copy.participants, [])
   copy.protocol.phases.pop()
-  assert.equal(study.protocol.phases.length, 14)
+  assert.equal(study.protocol.phases.length, 15)
 })
 
 test('Validation identifies broken sequence, camera setup and invalid phase settings', () => {
