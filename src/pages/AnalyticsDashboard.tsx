@@ -18,13 +18,18 @@ import PhaseTimeline from '../components/dashboard/PhaseTimeline'
 import PhaseStatistics from '../components/dashboard/PhaseStatistics'
 import RecoveryAnalysis from '../components/dashboard/RecoveryAnalysis'
 import RecoveryWorkspace from '../components/dashboard/RecoveryWorkspace'
+import Analysis from '../research/Analysis'
+import Compare from '../research/Compare'
+import Manage from '../research/Manage'
+import Export from '../research/Export'
 
 interface AnalyticsDashboardProps {
+  onUpdated:(study:Study)=>void
   study: Study
   onChangeStudy: () => void
 }
 
-const tabs = ['Overview', 'Signal Analysis', 'Recovery Analysis', 'Comparisons']
+const tabs = ['Overview', 'Signal Analysis', 'Recovery Analysis', 'Comparisons','Manage']
 
 const selectStyle = `
   mt-2 w-full rounded-lg border border-border
@@ -32,6 +37,7 @@ const selectStyle = `
 `
 
 export default function AnalyticsDashboard({
+  onUpdated,
   study,
   onChangeStudy,
 }: AnalyticsDashboardProps) {
@@ -124,7 +130,7 @@ export default function AnalyticsDashboard({
             )}
             {availableSessions.map((session, index) => (
               <option key={session.id} value={session.id}>
-                Session {index + 1}
+                Session {index + 1}{study.source==='imported'&&session.notes?' · '+session.notes:''}
               </option>
             ))}
           </select>
@@ -159,21 +165,20 @@ export default function AnalyticsDashboard({
         <p className="py-10 text-sm text-muted">Loading sessions…</p>
       ) : error ? (
         <p role="alert" className="py-10 text-sm text-red-700">{error}</p>
-      ) : !selectedSession ? (
+      ) : activeTab==='Manage' ? <Manage study={study} sessions={sessions} update={onUpdated}/>
+        : activeTab==='Comparisons' ? <Compare study={study} sessions={sessions}/>
+        : !selectedSession ? (
         <p className="py-10 text-sm text-muted">
           No recorded sessions available for this participant.
         </p>
-      ) : activeTab === 'Overview' || activeTab === 'Recovery Analysis' ? (
+      ) : (
         <SessionOverview
+          analysis={activeTab==='Signal Analysis'}
           key={selectedSession.id}
           recoveryOnly={activeTab === 'Recovery Analysis'}
           session={selectedSession}
           participantCount={study.participants.length}
         />
-      ) : (
-        <p className="py-10 text-sm text-muted">
-          {activeTab} is under development.
-        </p>
       )}
     </div>
   )
@@ -187,10 +192,12 @@ const overlayColors: Partial<Record<PhaseType, string>> = {
 }
 
 function SessionOverview({
+  analysis,
   session,
   participantCount,
   recoveryOnly,
 }: {
+  analysis:boolean
   session: Session
   participantCount: number
   recoveryOnly: boolean
@@ -243,9 +250,11 @@ function SessionOverview({
     return <p role="alert" className="py-10 text-sm text-red-700">{error}</p>
   }
 
+  if(analysis)return <Analysis signals={signals} session={session}/>
   const webcam=signals.find(s=>s.method==='webcam-rppg' && s.type==='HR')
+  const wave=signals.find(s=>s.method==='webcam-rppg' && s.type==='BVP')
   if (recoveryOnly) return <>
-    {webcam && <WebcamQuality hr={webcam}/>}
+    {webcam && <WebcamQuality hr={webcam} wave={wave}/>}
     <LabResults signals={signals} session={session}/>
     <RecoveryWorkspace signals={signals} session={session} />
   </>
@@ -267,8 +276,9 @@ function SessionOverview({
         signals={signals}
         participantCount={participantCount}
       />
+      <Export session={session} signals={signals}/>
       <LabResults signals={signals} session={session}/>
-      {webcam && <WebcamQuality hr={webcam}/>}
+      {webcam && <WebcamQuality hr={webcam} wave={wave}/>}
       {chartSignals.length > 0 && chartPhases.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
           <label className="flex cursor-pointer items-center gap-2">

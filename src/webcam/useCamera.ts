@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState, type RefObject} from 'react'
 import type {begin} from '../lab/run'
 import {Pulse} from './pulse'
 import {recorder} from './record'
+import {preferences} from '../research/preferences'
 
 function attach(element: HTMLVideoElement, stream: MediaStream|null) {
   element.srcObject=stream
@@ -54,7 +55,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     }
     try {
       const media=await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{width:{ideal:640},height:{ideal:480},frameRate:{ideal:30},
+        audio:false, video:{width:{ideal:640},height:{ideal:480},frameRate:{ideal:preferences().fps},
           ...(id?{deviceId:{exact:id}}:{facingMode:'user'})},
       })
       if (closed) { media.getTracks().forEach(t=>t.stop()); return }
@@ -97,7 +98,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
               count++
               if (t-lastUpdate>400) {
                 const fps=Math.round(1000*count/(t-lastUpdate))
-                setReady(calibration.bpm!==null)
+                setReady(calibration.bpm!==null && fps>=12)
                 setBoxes([...tracker.boxes])
                 setMessage((fps<12?'Low frame rate · ':'')+calibration.message+' · '+fps+' fps')
                 lastUpdate=t

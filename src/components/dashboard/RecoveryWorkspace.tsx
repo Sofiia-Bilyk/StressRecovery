@@ -22,6 +22,7 @@ const options: [keyof Settings, string, number[]][] = [
 type Cycle = Profile['cycles'][number]
 type Metric = [string, string, (c: Cycle) => number | null, string?]
 const metrics: Metric[] = [
+  ['Recovery half-time','Start of the first usable window within half the stress-mean distance from baseline. Requires complete windows and a measurable response.',c=>c.halfway,'s'],
   ['Stress mean', 'Average of usable stress samples. A phase summary can hide transient responses.', c => c.task.mean],
   ['Peak response', 'Value of the full stress window furthest from the baseline mean in either direction. Ties use the earliest window.', c => c.peak],
   ['Time to peak', 'Start of that window, measured from stress onset. Resolution depends on window length.', c => c.peakSec, 's'],
@@ -132,7 +133,7 @@ function Comparison({ profiles, ratings }: {
         </table>
       </div>
       <p className="text-sm text-slate-600">
-        {ratings.length ? 'Rating gap is self-reported distance reduction minus signal distance reduction in percentage points. Requires usable in-phase ratings and nonzero rating reactivity. Sparse ratings and different scales limit interpretation.' :
+        {ratings.length ? 'Rating gap is self-reported distance reduction minus signal distance reduction in percentage points. Lab scores come from the immediately following assessment. Imported scores use in-phase values. Sparse ratings and different scales limit interpretation.' :
           'No matched self-report signal. A subjective versus physiological comparison is unavailable.'}
       </p>
     </section>

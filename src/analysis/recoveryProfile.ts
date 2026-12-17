@@ -136,6 +136,8 @@ export function analyzeRecovery(
       }
     }
     const complete = rest.windows.every(p => p.value !== null)
+    const halfway = response && complete && b!==null && stressMean!==null
+      ? rest.windows.find(p=>Math.abs(p.value!-b)<=Math.abs(stressMean-b)/2)?.time ?? null : null
     const status = [base, task, rest].some(p => p.unreliable) ? 'Unreliable signal'
       : !ready || rest.duration < settings.holdSec ? 'Insufficient data'
       : !response ? 'No measurable stress response'
@@ -148,7 +150,7 @@ export function analyzeRecovery(
       ? tail.mean - b : null
     const endInBand = ready && residual !== null ? Math.abs(residual) <= band : null
     return {
-      cycle, task, rest, status, returnSec, next: next?.name,
+      cycle, task, rest, status, returnSec, halfway, next: next?.name,
       referencePrecedes: reference.endTimeMs! <= stress.startTimeMs,
       stressName: stress.name, recoveryName: recovery.name,
       change, peak: peak?.value ?? null, peakSec: peak?.time ?? null,
@@ -170,10 +172,15 @@ export type Profile = ReturnType<typeof analyzeRecovery>
 export function ratingRecovery(signal: Signal, phases: ExperimentalPhase[], reference: ExperimentalPhase) {
   const mean = (phase: ExperimentalPhase) => {
     const channel = signal.channels[0]
+    const adjacent=phases[phases.indexOf(phase)+1]
+    const rating=signal.method==='self-report' && adjacent?.type==='questionnaire' ? adjacent : null
     const values = signal.timestampsMs.flatMap((time, i) => {
       const quality = channel?.quality?.[i]
       const value = channel?.values[i]
-      return time >= phase.startTimeMs && time < phase.endTimeMs! &&
+      const matches=rating
+        ? time>rating.startTimeMs && time<=rating.endTimeMs!
+        : time >= phase.startTimeMs && time < phase.endTimeMs!
+      return matches &&
         value != null && Number.isFinite(value) &&
         (!quality || quality === 'good' || quality === 'unknown') ? [value] : []
     })

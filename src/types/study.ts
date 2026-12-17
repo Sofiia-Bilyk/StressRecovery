@@ -26,6 +26,7 @@ export type SignalType =
   | 'accuracy'
 
 export interface Participant {
+  notes?: string
   id: string
   code: string
   createdAt: string
@@ -38,6 +39,8 @@ export interface ExperimentalCondition {
 }
 
 export interface Study {
+  previousStatus?: StudyStatus
+  versions?: {at:string,protocol:import('../lab/protocol').Protocol}[]
   protocol?: import('../lab/protocol').Protocol
   id: string
   name: string

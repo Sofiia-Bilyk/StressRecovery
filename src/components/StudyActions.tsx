@@ -23,12 +23,14 @@ const actions = [
 ]
 
 interface StudyActionsProps {
+  onImport: () => void
   onCreate: () => void
   onExplore: () => void
   loadingExample: boolean
 }
 
 export default function StudyActions({
+  onImport,
   onCreate,
   onExplore,
   loadingExample,
@@ -41,13 +43,13 @@ export default function StudyActions({
       {actions.map(({ title, description, icon: Icon }) => (
         <button
           key={title}
-          disabled={title === 'Import Dataset' || loadingExample}
+          disabled={loadingExample}
           onClick={
             title === 'Create Study'
               ? onCreate
               : title === 'Explore Example Study'
                 ? onExplore
-                : undefined
+                : onImport
           }
           className="
             flex flex-col items-start

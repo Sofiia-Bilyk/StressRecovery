@@ -27,6 +27,7 @@ echarts.use([
 const chartGroups = new Map<string, Set<echarts.ECharts>>()
 
 interface SignalChartProps {
+  startMs?: number
   signal: Signal
   durationMs: number | null
   groupId: string
@@ -63,6 +64,7 @@ function createPhaseAreas(phases: SignalChartProps['phases']) {
 }
 
 export default function SignalChart({
+  startMs=0,
   signal,
   durationMs,
   groupId,
@@ -106,6 +108,7 @@ export default function SignalChart({
       },
 
       tooltip: {
+        renderMode:'richText',
         trigger: 'axis',
         confine: true,
         backgroundColor: '#FFFFFF',
@@ -141,7 +144,7 @@ export default function SignalChart({
 
       xAxis: {
         type: 'value',
-        min: 0,
+        min: startMs,
         max: durationMs ?? 'dataMax',
         name: 'Elapsed time',
         nameLocation: 'middle',
@@ -183,7 +186,7 @@ export default function SignalChart({
           name: label,
           type: 'line',
           data,
-          showSymbol: false,
+          showSymbol: data.length<120,
           smooth: false,
           markArea: {
             silent: true,
@@ -281,7 +284,7 @@ export default function SignalChart({
       if (!group.size) chartGroups.delete(groupId)
       chart.dispose()
     }
-  }, [signal, channel, color, label, durationMs, groupId])
+  }, [signal, channel, color, label, durationMs, groupId,startMs])
 
   useEffect(() => {
     if (!chartRef.current) return
@@ -338,6 +341,14 @@ export default function SignalChart({
           </div>
           <div className="text-xs text-muted">
             {signal.deviceName ?? 'Unknown device'}
+            <button className="ml-3 text-primary" onClick={()=>{
+              const chart=chartRef.current&&echarts.getInstanceByDom(chartRef.current)
+              if(!chart)return
+              const link=document.createElement('a')
+              link.download=signal.type+'.png'
+              link.href=chart.getDataURL({pixelRatio:2,backgroundColor:'#fff'})
+              link.click()
+            }}>Download PNG</button>
             {signal.samplingRateHz !== null && (
               <span> · {signal.samplingRateHz} Hz</span>
             )}

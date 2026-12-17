@@ -1,6 +1,10 @@
 @import "@fontsource-variable/inter";
 @import "tailwindcss";
 
+.contrast-mode { --color-muted:#334155; --color-border:#849994; --color-primary:#07544f; }
+.reduce-motion * { transition:none!important; animation:none!important; }
+.reduce-motion .motion-reduce\:\!transform-none { transform:none!important; }
+
 @theme {
   /* Typography */
   --font-sans: "Inter Variable", sans-serif;
@@ -53,4 +57,26 @@
 
 @utility measurement {
   font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .desk {font-size: .875rem; overflow-wrap:anywhere}
+  .desk h2 {font-size:1.125rem;font-weight:600}
+  .desk h3 {font-weight:600}
+  .desk section {padding:1.25rem;border:1px solid var(--color-border);border-radius:10px;min-width:0}
+  .desk .fields {display:flex;flex-wrap:wrap;align-items:end;gap:.8rem}
+  .desk label {font-weight:500;max-width:100%}
+  .desk :is(button,select,input:not([type=checkbox]),textarea) {border:1px solid var(--color-border);border-radius:8px;padding:.55rem .8rem;max-width:100%;background:white;color:var(--color-foreground)}
+  .desk :is(select,input:not([type=checkbox]),textarea) {display:block;margin-top:.35rem;font-weight:400}
+  .desk input[type=number] {width:7rem}
+  .desk input {accent-color:var(--color-primary)}
+  .desk button {font-weight:500}
+  .desk button:hover:enabled {border-color:var(--color-primary);background:var(--color-primary-light);color:var(--color-primary)}
+  .desk button:disabled {opacity:.5}
+  .desk button.primary {background:var(--color-primary);color:white}
+  .desk table {width:100%;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .desk :is(td,th) {padding:.6rem .8rem;border-bottom:1px solid var(--color-border)}
+  .desk th {background:var(--color-surface);font-weight:500}
+  .desk summary {cursor:pointer;font-weight:600}
+  .desk a {color:var(--color-primary);text-decoration:underline}
 }

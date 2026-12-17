@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+const Import=lazy(()=>import('../research/Import'))
 import {
   Search,
   ArrowUpDown,
@@ -42,6 +43,7 @@ export default function StudyLibrary({
 }: StudyLibraryProps) {
   const [studies, setStudies] = useState<Study[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [importing,setImporting]=useState(false)
   const [editingStudy, setEditingStudy] = useState<Study>()
   const [deletingStudy, setDeletingStudy] = useState<Study>()
   const [loading, setLoading] = useState(true)
@@ -172,12 +174,15 @@ export default function StudyLibrary({
 
       {!loading && !loadError && (
         <StudyActions
+          onImport={()=>setImporting(true)}
           onCreate={() => setDialogOpen(true)}
           onExplore={handleExploreExample}
           loadingExample={loadingExample}
         />
       )}
 
+      {importing&&<Suspense fallback={<p>Loading importer…</p>}><Import studies={studies} close={()=>setImporting(false)}
+        done={study=>{setImporting(false);handleStudySaved(study);onOpenStudy(study)}}/></Suspense>}
       {exampleError && (
         <p role="alert" className="mt-3 text-sm text-red-700">
           {exampleError}

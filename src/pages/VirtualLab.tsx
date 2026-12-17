@@ -9,6 +9,7 @@ import {
 } from '../lab/protocol'
 import './VirtualLab.css'
 import ParticipantRun from './ParticipantRun'
+import {draftFor} from '../research/preferences'
 
 const kinds = Object.keys(templates) as Kind[]
 function time(seconds: number) {
@@ -29,7 +30,7 @@ interface Props {
 
 export default function VirtualLab({active, onSaved, ref}: Props) {
   const [studies, setStudies] = useState<Study[]>([])
-  const [draft, setDraft] = useState(() => experiment(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
+  const [draft, setDraft] = useState(() => draftFor(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState<Experiment>()
@@ -95,6 +96,10 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
     if (!draft.name.trim() || saving) return
     setSaving(true)
     let study = prepareStudy(draft)
+    const previous=studies.find(s=>s.id===study.id)
+    if(previous?.protocol && JSON.stringify(previous.protocol)!==JSON.stringify(study.protocol)){
+      study.versions=[...(previous.versions??[]),{at:previous.updatedAt,protocol:previous.protocol}]
+    }
     try {
       if (saved) study = experiment(await saveStudy(study))
       else await createStudy(study)
@@ -143,11 +148,11 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
         <p role="status" className="mt-1 text-muted">{message || (dirty ? 'Unsaved changes' : saved ? 'Saved draft' : 'New experiment')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <select aria-label="Open draft" className="max-w-48" value={saved ? draft.id : ''} onChange={e => open(experiment(studies.find(s => s.id === e.target.value)))}>
+        <select aria-label="Open draft" className="max-w-48" value={saved ? draft.id : ''} onChange={e => open(draftFor(studies.find(s => s.id === e.target.value)))}>
           <option value="">New experiment</option>
           {studies.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <button onClick={() => open(experiment())}><Plus/>New</button>
+        <button onClick={() => open(draftFor())}><Plus/>New</button>
         <button disabled={!draft.name.trim()} onClick={() => open(duplicate(draft), true)}><Copy/>Use as template</button>
         <button className="primary" disabled={!draft.name.trim()} onClick={save}><Save/>Save draft</button>
         <button onClick={() => setRunning(demonstration())}>Try demo · 2–3 min</button>

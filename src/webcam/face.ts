@@ -18,6 +18,7 @@ export class Tracker {
   boxes: Box[] = []
   checked = -Infinity
   warning = ''
+  previousLight = 0
   constructor() {
     this.canvas.width=320
     this.canvas.height=240
@@ -60,6 +61,10 @@ export class Tracker {
       }
     }
     if (count < pixels*.8) return 'Use even light without shadows or glare'
-    return [rgb[0]/count,rgb[1]/count,rgb[2]/count]
+    const light=rgb[1]/count
+    const change=this.previousLight && Math.abs(light-this.previousLight)/this.previousLight
+    this.previousLight=light
+    if(change>.08)return 'Avoid sudden lighting changes'
+    return [rgb[0]/count,light,rgb[2]/count]
   }
 }

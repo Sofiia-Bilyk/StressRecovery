@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 
 import Sidebar from './components/Sidebar'
 import StudyLibrary from './pages/StudyLibrary'
 import VirtualLab from './pages/VirtualLab'
-import AnalyticsDashboard from './pages/AnalyticsDashboard'
+import {Settings,Documentation} from './research/Resources'
+import {appearance} from './research/preferences'
 import type { Study } from './types/study'
 
+const AnalyticsDashboard=lazy(()=>import('./pages/AnalyticsDashboard'))
+appearance()
 export default function App() {
   const [activePage, setActivePage] = useState('Study Library')
   const [activeStudy, setActiveStudy] = useState<Study>()
@@ -42,7 +45,7 @@ export default function App() {
       />
 
       <main className="min-w-0 flex-1 p-5 md:p-8 xl:p-10">
-        {activePage === 'Study Library' ? (
+        {activePage==='Settings'?<Settings/>:activePage==='Documentation'?<Documentation/>:activePage === 'Study Library' ? (
           <StudyLibrary
             activeStudyId={activeStudy?.id}
             onOpenStudy={openStudy}
@@ -52,11 +55,12 @@ export default function App() {
         ) : activePage === 'Virtual Lab' ? (
           <VirtualLab ref={lab} active={activeStudy} onSaved={setActiveStudy} />
         ) : activePage === 'Analytics Dashboard' && activeStudy ? (
-          <AnalyticsDashboard
-            key={activeStudy.id}
+          <Suspense fallback={<p>Loading dashboard…</p>}><AnalyticsDashboard
+            key={activeStudy.id+activeStudy.updatedAt}
+            onUpdated={setActiveStudy}
             study={activeStudy}
             onChangeStudy={() => setActivePage('Study Library')}
-          />
+          /></Suspense>
         ) : (
           <div className="mx-auto max-w-[1440px]">
             <h1 className="text-[28px] font-semibold tracking-tight">
