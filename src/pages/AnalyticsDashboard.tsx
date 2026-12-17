@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 
 import type { Study } from '../types/study'
-import type { Session } from '../types/session'
+import type { PhaseType, Session } from '../types/session'
 import type { Signal } from '../types/signal'
 
 import {
@@ -13,6 +13,9 @@ import RecordingSummary from '../components/dashboard/RecordingSummary'
 import SignalTable from '../components/dashboard/SignalTable'
 import SignalChart from '../components/dashboard/SignalChart'
 import PhaseTimeline from '../components/dashboard/PhaseTimeline'
+import PhaseStatistics from '../components/dashboard/PhaseStatistics'
+import RecoveryAnalysis from '../components/dashboard/RecoveryAnalysis'
+import RecoveryWorkspace from '../components/dashboard/RecoveryWorkspace'
 
 interface AnalyticsDashboardProps {
   study: Study
@@ -158,9 +161,10 @@ export default function AnalyticsDashboard({
         <p className="py-10 text-sm text-muted">
           No recorded sessions available for this participant.
         </p>
-      ) : activeTab === 'Overview' ? (
+      ) : activeTab === 'Overview' || activeTab === 'Recovery Analysis' ? (
         <SessionOverview
           key={selectedSession.id}
+          recoveryOnly={activeTab === 'Recovery Analysis'}
           session={selectedSession}
           participantCount={study.participants.length}
         />
@@ -173,15 +177,40 @@ export default function AnalyticsDashboard({
   )
 }
 
+const overlayColors: Partial<Record<PhaseType, string>> = {
+  'resting-baseline': '#2563EB',
+  'working-baseline': '#2563EB',
+  stress: '#DC2626',
+  recovery: '#059669',
+}
+
 function SessionOverview({
   session,
   participantCount,
+  recoveryOnly,
 }: {
   session: Session
   participantCount: number
+  recoveryOnly: boolean
 }) {
   const [signals, setSignals] = useState<Signal[]>([])
   const groupId = useId()
+  const [resetVersion, setResetVersion] = useState(0)
+  const [showPhases, setShowPhases] = useState(true)
+  const chartPhases = useMemo(
+    () => session.phases.flatMap((phase) => {
+      const { startTimeMs, endTimeMs } = phase
+      if (endTimeMs === null || endTimeMs <= startTimeMs) return []
+
+      return [{
+        name: phase.name,
+        startMs: startTimeMs,
+        endMs: endTimeMs,
+        color: overlayColors[phase.type] ?? '#64748B',
+      }]
+    }),
+    [session.phases]
+  )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -212,7 +241,11 @@ function SessionOverview({
     return <p role="alert" className="py-10 text-sm text-red-700">{error}</p>
   }
 
-  const chartSignals = (['HR', 'EDA'] as const)
+  if (recoveryOnly) return <RecoveryWorkspace signals={signals} session={session} />
+
+  const chartSignals = (
+    ['HR', 'EDA', 'TEMP', 'BVP'] as const
+  )
     .map((type) =>
       signals.find(
         (signal) => signal.type === type && !signal.isProcessed
@@ -227,16 +260,64 @@ function SessionOverview({
         signals={signals}
         participantCount={participantCount}
       />
+      {chartSignals.length > 0 && chartPhases.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showPhases}
+              onChange={(event) => setShowPhases(event.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Show phases
+          </label>
+          {showPhases && (
+            <>
+              <span className="flex items-center gap-2">
+                <span className="size-3 rounded bg-phase-baseline" />
+                Baseline
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="size-3 rounded bg-phase-stress" />
+                Stress
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="size-3 rounded bg-phase-recovery" />
+                Recovery
+              </span>
+            </>
+          )}
+        </div>
+      )}
+      {chartSignals.length > 0 && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">
+            Ctrl + scroll to zoom · Drag to pan · Double-click to reset
+          </p>
+          <button
+            type="button"
+            onClick={() => setResetVersion((value) => value + 1)}
+            className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+          >
+            Reset zoom
+          </button>
+        </div>
+      )}
       {chartSignals.map((signal) => (
         <SignalChart
           key={signal.type}
           signal={signal}
           durationMs={session.durationMs}
           groupId={groupId}
+          resetVersion={resetVersion}
+          phases={chartPhases}
+          showPhases={showPhases}
         />
       ))}
       <SignalTable signals={signals} />
       <PhaseTimeline session={session} />
+      <PhaseStatistics signals={chartSignals} session={session} />
+      <RecoveryAnalysis signals={chartSignals} session={session} />
     </>
   )
 }

@@ -38,6 +38,7 @@ export interface ExperimentalCondition {
 }
 
 export interface Study {
+  protocol?: import('../lab/protocol').Protocol
   id: string
   name: string
   description: string

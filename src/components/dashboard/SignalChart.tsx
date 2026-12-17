@@ -2,18 +2,25 @@ import { useEffect, useRef } from 'react'
 
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
+import {
+  DataZoomComponent,
+  GridComponent,
+  MarkAreaComponent,
+  TooltipComponent,
+} from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
 import type { Signal } from '../../types/signal'
 import { signalLabels } from '../../config/signalLabels'
 import { getSignalColor } from '../../config/signalColors'
-import { formatElapsedTime } from '../../utils/formatElapsedTime'
+import { formatElapsedTime, formatPreciseTime } from '../../utils/formatElapsedTime'
 
 echarts.use([
   LineChart,
   GridComponent,
+  MarkAreaComponent,
   TooltipComponent,
+  DataZoomComponent,
   CanvasRenderer,
 ])
 
@@ -23,12 +30,45 @@ interface SignalChartProps {
   signal: Signal
   durationMs: number | null
   groupId: string
+  resetVersion: number
+  showPhases: boolean
+  phases: {
+    name: string
+    startMs: number
+    endMs: number
+    color: string
+  }[]
+}
+
+function getPhaseAtTime(
+  timestampMs: number,
+  phases: SignalChartProps['phases']
+) {
+  return phases.find(
+    (phase) =>
+      timestampMs >= phase.startMs &&
+      timestampMs < phase.endMs
+  )
+}
+
+function createPhaseAreas(phases: SignalChartProps['phases']) {
+  return phases.map((phase) => [
+    {
+      name: phase.name,
+      xAxis: phase.startMs,
+      itemStyle: { color: phase.color, opacity: 0.08 },
+    },
+    { xAxis: phase.endMs },
+  ])
 }
 
 export default function SignalChart({
   signal,
   durationMs,
   groupId,
+  resetVersion,
+  showPhases,
+  phases,
 }: SignalChartProps) {
   const chartRef = useRef<HTMLDivElement>(null)
 
@@ -87,6 +127,18 @@ export default function SignalChart({
           value == null ? 'Missing' : `${value} ${channel.unit}`,
       },
 
+      dataZoom: [
+        {
+          type: 'inside',
+          xAxisIndex: 0,
+          filterMode: 'none',
+          zoomOnMouseWheel: 'ctrl',
+          moveOnMouseMove: true,
+          moveOnMouseWheel: false,
+          minValueSpan: 5000,
+        },
+      ],
+
       xAxis: {
         type: 'value',
         min: 0,
@@ -98,12 +150,6 @@ export default function SignalChart({
           formatter: formatElapsedTime,
           hideOverlap: true,
           fontSize: 11,
-        },
-        axisPointer: {
-          label: {
-            formatter: ({ value }: { value: number }) =>
-              formatElapsedTime(value),
-          },
         },
         axisLine: {
           lineStyle: {
@@ -139,6 +185,11 @@ export default function SignalChart({
           data,
           showSymbol: false,
           smooth: false,
+          markArea: {
+            silent: true,
+            label: { show: false },
+            data: [],
+          },
           connectNulls: false,
           lineStyle: {
             color,
@@ -154,6 +205,32 @@ export default function SignalChart({
     const group = chartGroups.get(groupId) ?? new Set<echarts.ECharts>()
     group.add(chart)
     chartGroups.set(groupId, group)
+
+    const synchronizeZoom = () => {
+      const options = chart.getOption()
+      const zoom = (options.dataZoom as { start: number; end: number }[])[0]
+
+      group.forEach((target) => {
+        if (target === chart) return
+        target.dispatchAction(
+          { type: 'dataZoom', start: zoom.start, end: zoom.end },
+          { silent: true }
+        )
+      })
+    }
+
+    chart.on('datazoom', synchronizeZoom)
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) {
+        event.stopPropagation()
+      }
+    }
+
+    container.addEventListener('wheel', handleWheel, {
+      capture: true,
+      passive: true,
+    })
 
     const clearLinkedTips = () => {
       group.forEach((target) => {
@@ -179,6 +256,11 @@ export default function SignalChart({
     }
 
     const renderer = chart.getZr()
+    const resetZoom = () => {
+      chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 })
+    }
+
+    renderer.on('dblclick', resetZoom)
     renderer.on('mousemove', synchronize)
     renderer.on('globalout', clearLinkedTips)
 
@@ -190,13 +272,54 @@ export default function SignalChart({
 
     return () => {
       observer.disconnect()
+      renderer.off('dblclick', resetZoom)
       renderer.off('mousemove', synchronize)
       renderer.off('globalout', clearLinkedTips)
+      chart.off('datazoom', synchronizeZoom)
+      container.removeEventListener('wheel', handleWheel, true)
       group.delete(chart)
       if (!group.size) chartGroups.delete(groupId)
       chart.dispose()
     }
   }, [signal, channel, color, label, durationMs, groupId])
+
+  useEffect(() => {
+    if (!chartRef.current) return
+
+    const chart = echarts.getInstanceByDom(chartRef.current)
+    chart?.setOption({
+      xAxis: {
+        axisPointer: {
+          label: {
+            formatter: ({ value }: { value: number }) => {
+              const time = formatPreciseTime(value)
+              const phase = showPhases
+                ? getPhaseAtTime(value, phases)
+                : undefined
+
+              return phase ? `${time} · ${phase.name}` : time
+            },
+          },
+        },
+      },
+      series: [
+        {
+          markArea: {
+            data: showPhases ? createPhaseAreas(phases) : [],
+          },
+        },
+      ],
+    })
+  }, [showPhases, phases, signal, durationMs, groupId])
+
+  useEffect(() => {
+    if (!resetVersion || !chartRef.current) return
+
+    echarts.getInstanceByDom(chartRef.current)?.dispatchAction(
+      { type: 'dataZoom', start: 0, end: 100 },
+      { silent: true }
+    )
+  }, [resetVersion])
 
   if (!channel || signal.timestampsMs.length === 0) {
     return null

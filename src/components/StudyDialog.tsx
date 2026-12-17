@@ -54,6 +54,7 @@ export default function StudyDialog({
     const now = new Date().toISOString()
 
     const updatedStudy: Study = {
+      ...study,
       id: study?.id ?? crypto.randomUUID(),
       name,
       description: String(form.get('description') ?? '').trim(),

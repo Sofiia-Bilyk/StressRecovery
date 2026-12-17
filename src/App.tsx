@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import Sidebar from './components/Sidebar'
 import StudyLibrary from './pages/StudyLibrary'
+import VirtualLab from './pages/VirtualLab'
 import AnalyticsDashboard from './pages/AnalyticsDashboard'
 import type { Study } from './types/study'
 
 export default function App() {
   const [activePage, setActivePage] = useState('Study Library')
   const [activeStudy, setActiveStudy] = useState<Study>()
+  const lab = useRef<{ canLeave: () => boolean }>(null)
 
   function openStudy(study: Study) {
     setActiveStudy(study)
@@ -34,7 +36,9 @@ export default function App() {
     <div className="flex min-h-dvh bg-background">
       <Sidebar
         activePage={activePage}
-        onNavigate={setActivePage}
+        onNavigate={page => {
+          if (page !== activePage && (lab.current?.canLeave() ?? true)) setActivePage(page)
+        }}
       />
 
       <main className="min-w-0 flex-1 p-5 md:p-8 xl:p-10">
@@ -45,6 +49,8 @@ export default function App() {
             onStudyUpdated={updateActiveStudy}
             onStudyDeleted={clearDeletedStudy}
           />
+        ) : activePage === 'Virtual Lab' ? (
+          <VirtualLab ref={lab} active={activeStudy} onSaved={setActiveStudy} />
         ) : activePage === 'Analytics Dashboard' && activeStudy ? (
           <AnalyticsDashboard
             key={activeStudy.id}
