@@ -1,0 +1,46 @@
+import type {Session} from '../../types/session'
+import type {Signal} from '../../types/signal'
+import {cyclesFor} from '../../analysis/recoveryProfile'
+
+export default function LabResults({session, signals}: {session: Session, signals: Signal[]}) {
+  const {phases, events} = session
+  if (!events.some(e => e.type === 'consent')) return null
+  function values(type: Signal['type']) {
+    return signals.find(s => s.type === type)?.channels[0]?.values.filter((n): n is number => n != null) ?? []
+  }
+  const answers = values('accuracy')
+  const times = values('reaction-time')
+  const missed = events.filter(e => e.type === 'timeout').length
+  const correct = answers.filter(n => n === 100).length
+  const interruptions = events.filter(e => e.type === 'interruption')
+  function rating(index: number) {
+    const p = phases[index]
+    if (p?.type !== 'questionnaire') return '—'
+    return events.find(e => e.type === 'rating' && e.timestampMs > p.startTimeMs &&
+      e.timestampMs <= (p.endTimeMs ?? Infinity))?.description ?? '—'
+  }
+  return <section className="my-6 rounded-panel border border-border p-5 text-left text-sm">
+    <h2 className="font-semibold">{session.isDemo ? 'Demo results · Temporary' : 'Session results'}</h2>
+    <p className="my-3 text-muted">{Math.round((session.durationMs ?? 0)/1000)} active seconds · {interruptions.length} interruptions</p>
+    {answers.length > 0 && <p>{Math.round(correct/answers.length*100)}% accuracy · {correct} correct · {answers.length-correct-missed} incorrect · {missed} missed</p>}
+    {times.length > 0 && <p>Mean response time · {Math.round(times.reduce((a,b) => a+b,0)/times.length)} ms across {times.length} answers</p>}
+    <div className="my-4 overflow-x-auto">
+      <table className="w-full whitespace-nowrap text-left">
+        <caption className="mb-2 text-left font-medium">Reported stress · 0–10</caption>
+        <thead><tr>{['Recovery','Before task','After task','After recovery'].map(label =>
+          <th key={label} className="p-2 font-medium">{label}</th>)}</tr></thead>
+        <tbody>{cyclesFor(phases).pairs.map(({cycle,stress,recovery}) =>
+          <tr className="border-t border-border" key={cycle}>
+            <td className="p-2">{cycle}. {recovery.name}</td>
+            <td className="p-2">{rating(phases.indexOf(stress)-1)}</td>
+            <td className="p-2">{rating(phases.indexOf(stress)+1)}</td>
+            <td className="p-2">{rating(phases.indexOf(recovery)+1)}</td>
+          </tr>)}</tbody>
+      </table>
+    </div>
+    <p className="text-xs text-muted">A dash means no adjacent rating was recorded. These scores describe this session only. {session.notes}</p>
+    {interruptions.map(e => <p key={e.id}>{Math.round(e.timestampMs/1000)}s · {e.description}</p>)}
+    {events.filter(e => ['questionnaire','skipped','missing'].includes(e.type)).map(e =>
+      <p key={e.id}>{Math.round(e.timestampMs/1000)}s · {e.type} · {e.description}</p>)}
+  </section>
+}

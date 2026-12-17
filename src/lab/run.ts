@@ -44,7 +44,7 @@ export function begin(study: Experiment) {
     (p.kind !== 'rating' || protocol.measurements.includes('Subjective stress')))
   const session: Session & {protocol: Protocol} = {
     id: crypto.randomUUID(), studyId: study.id, participantId: person.id,
-    status: 'in-progress', startedAt, endedAt: null, durationMs: null, isDemo: false,
+    status: 'in-progress', startedAt, endedAt: null, durationMs: null, isDemo: !!protocol.demo,
     phases: [], events: [], protocol,
     notes: 'Behavioral and self-report only. No physiological recording. Camera calibration skipped.',
   }
@@ -71,6 +71,7 @@ export function begin(study: Experiment) {
   let task = {text: '', answer: 0}
   let correct = 0, incorrect = 0, missed = 0
   let feedback = ''
+  let pausedMs = 0, last = 0
   function nextTrial(now: number) {
     trialStart = now
     deadline = Math.min(now + (protocol.deadline ?? 6) * 1000, start + phases[position].seconds * 1000)
@@ -83,7 +84,7 @@ export function begin(study: Experiment) {
     if (!p) {
       session.status = 'completed'
       session.durationMs = now
-      session.endedAt = new Date(Date.parse(startedAt) + now).toISOString()
+      session.endedAt = new Date(Date.parse(startedAt) + now + pausedMs).toISOString()
       return
     }
     start = now
@@ -105,9 +106,10 @@ export function begin(study: Experiment) {
   advance(0)
   function update(now: number, input?: number | string[]) {
     const p = phases[position]
-    if (!p) return
+    if (!p || !Number.isFinite(now) || now < last) return
+    last = now
     const end = start + p.seconds * 1000
-    if (p.kind === 'arithmetic' && (now >= deadline || typeof input === 'number')) {
+    if (p.kind === 'arithmetic' && task.text && (now >= deadline || typeof input === 'number')) {
       const timeout = now >= deadline
       const time = timeout ? deadline : now
       const right = !timeout && input === task.answer
@@ -122,7 +124,8 @@ export function begin(study: Experiment) {
       if (!timeout && protocol.measurements.includes('Reaction time')) {
         sample('reaction-time', 'ms', time, time - trialStart)
       }
-      if (now < end) nextTrial(now)
+      if (end - now >= 1000) nextTrial(now)
+      else if (now < end) task = {text: '', answer: 0}
     }
     if (p.kind === 'rating' || p.kind === 'questionnaire') {
       if (now >= end) event('missing', end, p.name)
@@ -138,6 +141,10 @@ export function begin(study: Experiment) {
 
   return {
     update, session, signals, person,
+    interruption(at: number, length: number, reason: string) {
+      pausedMs += length
+      event('interruption', at, reason + ' · ' + Math.round(length) + ' ms')
+    },
     view(now: number) {
       const current = phases[position]
       return {

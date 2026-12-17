@@ -149,7 +149,7 @@ export default function RecoveryWorkspace({ signals, session }: { signals: Signa
   const reference = references.find(p => p.id === baselineId)
     ?? references.find(p => p.type === 'working-baseline') ?? references[0]
   const profiles = useMemo(() => reference ? signals
-    .filter(s => !s.isProcessed && s.channels[0] && ['HR', 'EDA', 'TEMP'].includes(s.type))
+    .filter(s => (!s.isProcessed || s.method==='webcam-rppg') && s.channels[0] && ['HR', 'EDA', 'TEMP'].includes(s.type))
     .map(s => analyzeRecovery(s, phases, reference, settings)) : [],
   [signals, phases, reference, settings])
   const ratingSignal = signals.find(s => !s.isProcessed && s.type === 'subjective-stress')

@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Copy, Eye, Plus, Save, Trash2 } from 'lucide-react'
 import { createStudy, getAllStudies, saveStudy } from '../storage/studyRepository'
 import type { Study } from '../types/study'
 import {
-  duplicate, duration, experiment, isRecovery, orderedPhases, phase,
+  demonstration, duplicate, duration, experiment, isRecovery, orderedPhases, phase,
   prepareStudy, sources, templates, validate,
   type Experiment, type Kind, type Phase, type Protocol,
 } from '../lab/protocol'
@@ -32,7 +32,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   const [draft, setDraft] = useState(() => experiment(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [running, setRunning] = useState(false)
+  const [running, setRunning] = useState<Experiment>()
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState(0)
   const [adding, setAdding] = useState<Kind>('rating')
@@ -110,7 +110,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
     }
   }
 
-  if (running) return <ParticipantRun study={draft} close={() => setRunning(false)}
+  if (running) return <ParticipantRun study={running} close={() => setRunning(undefined)}
     saved={study => {
       setDraft(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
@@ -150,10 +150,11 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
         <button onClick={() => open(experiment())}><Plus/>New</button>
         <button disabled={!draft.name.trim()} onClick={() => open(duplicate(draft), true)}><Copy/>Use as template</button>
         <button className="primary" disabled={!draft.name.trim()} onClick={save}><Save/>Save draft</button>
-        <button className="primary" disabled={!saved || dirty || !!errors.length} onClick={() => setRunning(true)}>Run session</button>
+        <button onClick={() => setRunning(demonstration())}>Try demo · 2–3 min</button>
+        <button className="primary" disabled={!saved || dirty || !!errors.length} onClick={() => setRunning(draft)}>Run session</button>
       </div>
     </header>
-    <p className="text-muted">Save a valid draft to run. Sessions record phase timing and selected task and self-report data only. Camera calibration is skipped.</p>
+    <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session until the signal passes or the participant skips it. External sensors are planning options only.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2>Protocol timeline</h2>

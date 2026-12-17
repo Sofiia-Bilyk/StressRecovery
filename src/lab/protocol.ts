@@ -31,6 +31,7 @@ export const sources = {
 type Measure = (typeof sources)[keyof typeof sources][number]
 
 export interface Protocol {
+  demo?: boolean
   deadline?: number
   inhale?: number
   exhale?: number
@@ -67,6 +68,21 @@ export function experiment(study?: Study): Experiment {
       phases: sequence.map(phase),
     },
   }
+}
+
+export function demonstration(): Experiment {
+  const study = experiment()
+  study.name = 'Recovery demonstration'
+  const seconds: Partial<Record<Kind, number>> = {
+    baseline: 15, arithmetic: 20, rest: 25, breathing: 25, washout: 15, rating: 8,
+  }
+  study.protocol = {
+    ...study.protocol, demo: true, order: 'Fixed', deadline: 5,
+    measurements: ['Reaction time', 'Accuracy', 'Subjective stress'],
+    phases: study.protocol.phases.filter(p => p.kind !== 'calibration')
+      .map(p => ({...p, seconds: seconds[p.kind] ?? p.seconds})),
+  }
+  return study
 }
 
 export function duplicate(source: Experiment): Experiment {

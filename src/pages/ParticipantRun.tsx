@@ -1,4 +1,7 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import Preparation from './Preparation'
+import {useCamera} from '../webcam/useCamera'
+import LabResults from '../components/dashboard/LabResults'
 import {begin, breathing} from '../lab/run'
 import type {Experiment} from '../lab/protocol'
 import {saveRun} from '../storage/saveRun'
@@ -11,16 +14,64 @@ interface Props {
 
 export default function ParticipantRun({study, close, saved}: Props) {
   const {protocol} = study
+  const video = useRef<HTMLVideoElement>(null)
+  const camera = useCamera(video)
+  const [enabled,setEnabled]=useState(false)
+  const requested = protocol.measurements.includes('Estimated heart rate')
   const run = useRef<ReturnType<typeof begin> | null>(null)
   const origin = useRef(0)
+  const pauseTime = useRef(0)
   const [view, setView] = useState<ReturnType<ReturnType<typeof begin>['view']>>()
   const [status, setStatus] = useState('ready')
-  const [paused, setPaused] = useState(false)
-  const pauseTime = useRef(0)
+  const [recording, setRecording] = useState<ReturnType<typeof begin>>()
+  const [paused, setPaused] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [full, setFull] = useState(false)
+  const [warning, setWarning] = useState('')
+  useEffect(() => {
+    const node = dialog.current!
+    node.showModal()
+    function changed() { setFull(Boolean(document.fullscreenElement)) }
+    document.addEventListener('fullscreenchange', changed)
+    return () => {
+      document.removeEventListener('fullscreenchange', changed)
+      node.close()
+    }
+  }, [])
 
-  function start() {
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      setWarning('Full screen unavailable. You can continue in this window.')
+    }
+  }
+  function exit() {
+    camera.stop()
+    if (full) void fullscreen()
+    close()
+  }
+  function pause(reason: string) {
+    if (pauseTime.current) return
+    pauseTime.current = performance.now()
+    camera.pause(true)
+    setPaused(reason)
+  }
+  function stop() {
+    if (status === 'running') pause('Stop requested')
+    else if (status !== 'saving' && (status === 'ready' || status === 'camera' || status === 'saved' || protocol.demo ||
+      window.confirm('Discard these unsaved responses?'))) exit()
+  }
+
+  function start(withCamera=false) {
     run.current = begin(study)
     origin.current = performance.now()
+    if (withCamera) {
+      setEnabled(true)
+      camera.start(run.current, () => pauseTime.current ? null : performance.now()-origin.current)
+      run.current.session.events.push({id:crypto.randomUUID(), type:'camera-consent',timestampMs:0,description:'Optional webcam enabled after calibration'})
+    } else camera.stop()
     setView(run.current.view(0))
     setStatus('running')
   }
@@ -28,17 +79,22 @@ export default function ParticipantRun({study, close, saved}: Props) {
     const active = run.current
     if (!active || pauseTime.current) return
     const now = performance.now() - origin.current
+    camera.tick(now)
     active.update(now, input)
     setView(active.view(now))
-    if (active.session.status === 'completed') setStatus('finished')
+    if (active.session.status === 'completed') {
+      camera.stop()
+      setRecording(active)
+      setStatus('finished')
+    }
   }
+  const onTick=useEffectEvent(()=>tick())
+  const onHidden=useEffectEvent(()=>pause('Tab hidden'))
   useEffect(() => {
     if (status !== 'running') return
-    const interval = window.setInterval(() => tick(), 40)
+    const interval = window.setInterval(onTick, 40)
     function visibility() {
-      if (!document.hidden || pauseTime.current) return
-      pauseTime.current = performance.now()
-      setPaused(true)
+      if (document.hidden) onHidden()
     }
     document.addEventListener('visibilitychange', visibility)
     return () => {
@@ -49,13 +105,11 @@ export default function ParticipantRun({study, close, saved}: Props) {
 
   function resume() {
     const delay = performance.now() - pauseTime.current
-    run.current?.session.events.push({
-      id: crypto.randomUUID(), type:'interruption', timestampMs: pauseTime.current - origin.current,
-      description: 'Paused for ' + Math.round(delay) + ' ms while away',
-    })
+    run.current?.interruption(pauseTime.current - origin.current, delay, paused)
     origin.current += delay
     pauseTime.current = 0
-    setPaused(false)
+    camera.pause(false)
+    setPaused('')
   }
   async function persist() {
     if (!run.current || status === 'saving') return
@@ -70,33 +124,51 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   const p = view?.current
   const pace = breathing(view?.elapsed ?? 0, protocol.inhale ?? 4, protocol.exhale ?? 6)
-  const attempted = view ? view.correct + view.incorrect + view.missed : 0
-
-  return <div className="lab fixed inset-0 z-[100] overflow-auto bg-white p-5 text-center">
+  return <dialog ref={dialog} onCancel={e => {e.preventDefault(); stop()}}
+    className="lab m-0 h-dvh max-h-none w-screen max-w-none overflow-auto bg-white p-5 text-center text-foreground">
     <div className="mx-auto max-w-3xl">
-      <header className="sticky top-0 flex items-center justify-between gap-3 bg-white py-3">
-        <span className="text-muted">BaseLine · {study.name}</span>
-        {status !== 'saving' && <button onClick={close}>
-          {status === 'ready' || status === 'saved' ? 'Exit' : 'Stop and discard'}
+      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white py-3">
+        <span className="text-muted">{protocol.demo ? 'Demo · Temporary' : 'BaseLine · Research'}</span>
+        <button onClick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
+        {status === 'running' && !paused && <button onClick={() => pause('Participant pause')}>Pause</button>}
+        {status !== 'saving' && !paused && <button onClick={stop}>
+          {status === 'ready' || status === 'saved' || (protocol.demo && status === 'finished') ? 'Exit' : 'Stop and discard'}
         </button>}
       </header>
-      {status === 'ready' ? <div className="mt-16 space-y-6">
-        <h1 className="text-3xl font-semibold">{protocol.phases[0].name}</h1>
-        <p className="whitespace-pre-wrap">{protocol.phases[0].instructions}</p>
-        <p>You will rest, solve timed arithmetic problems and try recovery activities.
-          Each answer has up to {protocol.deadline ?? 6} seconds. Press Enter to submit.</p>
-        <p>Phase times, optional questionnaire responses and selected measurements
-          ({protocol.measurements.filter(m => ['Accuracy','Reaction time','Subjective stress'].includes(m)).join(', ') || 'none'})
-          are saved locally only when you choose to save at the end.
-          No camera or physiological recording. Stop at any time to discard this session.</p>
-        <button className="primary" onClick={start}>I agree and want to begin</button>
-      </div> : paused ? <button onClick={resume}>Resume session</button> : p && view ?
-        <div key={p.id} className="mt-8 space-y-6">
+      <p role="status" className="my-4 text-muted">{warning}</p>
+      {paused && <div className="space-y-5">
+        <h1 className="text-2xl font-semibold">Session paused</h1>
+        <p>The timer is stopped. Withdrawing permanently discards all responses from this session.</p>
+        <button className="primary" onClick={resume}>Resume session</button>
+        <button className="ml-2" onClick={exit}>Withdraw and discard</button>
+      </div>}
+      {requested && <div inert={status!=='camera'} className={status==='camera' ? 'mx-auto max-w-xl space-y-4' : 'pointer-events-none fixed left-0 top-0 size-2 overflow-hidden opacity-0'}>
+        <h1 className="text-2xl font-semibold">Optional webcam calibration</h1>
+        <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Use even lighting and hold still for at least 12 seconds. No video or face landmarks are saved.</p>
+        <div className={camera.active ? 'relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-xl' : 'hidden'}>
+          <video ref={video} muted playsInline className="h-full w-full object-fill"/>
+          {camera.boxes.map(([x,y,w,h],i)=><span key={i} className="absolute border-2 border-teal-300"
+            style={{left:x/3.2+'%',top:y/2.4+'%',width:w/3.2+'%',height:h/2.4+'%'}}/>)}
+        </div>
+        {camera.devices.length>0 && <select aria-label="Camera" value={camera.selected} onChange={e=>camera.open(e.target.value)}>
+          {camera.devices.map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera '+(i+1)}</option>)}
+        </select>}
+        <p role="status">{camera.message}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {!camera.active && <button className="primary" onClick={()=>camera.open()}>I agree · Enable camera</button>}
+          {camera.active && <button className="primary" disabled={!camera.ready} onClick={()=>start(true)}>Start with webcam</button>}
+          <button onClick={()=>start()}>Continue without camera</button>
+        </div>
+      </div>}
+      {status === 'camera' ? null : status === 'ready' ? <Preparation study={study} start={()=>requested ? setStatus('camera') : start()}/> : p && view ?
+        <div hidden={!!paused} key={p.id} className="mt-8 space-y-6">
           <progress className="w-full accent-primary" max={view.count} value={view.position+1}/>
           <div className="measurement text-muted">Phase {view.position+1} of {view.count} · {view.remaining}s remaining</div>
-          <h1 className="text-3xl font-semibold">{p.name}</h1>
+          <h1 aria-live="polite" className="text-3xl font-semibold">{p.name}</h1>
+          {enabled && <p className="text-muted">{camera.active ? 'Webcam enabled · Estimates may have gaps' : 'Webcam disconnected · Continuing without video'}</p>}
+          <progress className="w-full accent-primary" aria-label="Phase progress" max={p.seconds} value={view.elapsed/1000}/>
           {p.kind !== 'questionnaire' && <p className="whitespace-pre-wrap text-lg">{p.instructions}</p>}
-          {p.kind === 'arithmetic' && <form key={view.trialStart} className="space-y-4" onSubmit={e => {
+          {p.kind === 'arithmetic' && view.task && <form key={view.trialStart} className="space-y-4" onSubmit={e => {
             e.preventDefault()
             const value = String(new FormData(e.currentTarget).get('answer')).trim()
             if (/^\d+$/.test(value)) tick(Number(value))
@@ -134,12 +206,12 @@ export default function ParticipantRun({study, close, saved}: Props) {
         </div> : view && <div className="mt-16 space-y-5">
           <h1 className="text-3xl font-semibold">{protocol.phases.at(-1)?.name}</h1>
           <p className="whitespace-pre-wrap">{protocol.phases.at(-1)?.instructions}</p>
-          {protocol.measurements.includes('Accuracy') && attempted > 0 &&
-            <p>{view.correct} correct · {view.incorrect} incorrect · {view.missed} missed · {Math.round(view.correct/attempted*100)}% accuracy</p>}
+          <p>Take a moment to rest. Task performance and stress ratings can vary with practice, fatigue and task order.</p>
+          {recording && <LabResults session={recording.session} signals={recording.signals}/>}
           {status === 'error' && <p role="alert">Unable to save. Check browser storage and whether the study changed in another tab.</p>}
-          {status === 'saved' ? <button className="primary" onClick={close}>Saved · Return to lab</button> :
+          {protocol.demo ? <button className="primary" onClick={exit}>Finish demo</button> : status === 'saved' ? <button className="primary" onClick={exit}>Saved · Return to lab</button> :
             <button className="primary" disabled={status === 'saving'} onClick={persist}>Save session on this device</button>}
         </div>}
     </div>
-  </div>
+  </dialog>
 }

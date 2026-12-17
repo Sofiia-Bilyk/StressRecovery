@@ -74,7 +74,7 @@ export default function SignalChart({
 
   const channel = signal.channels[0]
   const color = getSignalColor(signal.type)
-  const label = signalLabels[signal.type]
+  const label = signal.method==='webcam-rppg' ? channel.name : signalLabels[signal.type]
 
   useEffect(() => {
     const container = chartRef.current

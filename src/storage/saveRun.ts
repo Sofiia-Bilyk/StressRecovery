@@ -3,6 +3,8 @@ import type {begin} from '../lab/run'
 import type {Experiment} from '../lab/protocol'
 
 export async function saveRun(study: Experiment, run: ReturnType<typeof begin>) {
+  if (run.session.isDemo || run.session.status !== 'completed' || run.session.studyId !== study.id)
+    throw new Error('Only completed research sessions can be saved to their study.')
   const db = await openDatabase()
   const updated = {...study, updatedAt: new Date().toISOString()}
   if (!study.participants.some(p => p.id === run.person.id)) {

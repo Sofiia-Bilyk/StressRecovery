@@ -10,6 +10,8 @@ import {
 } from '../storage/recordingRepository'
 
 import RecordingSummary from '../components/dashboard/RecordingSummary'
+import LabResults from '../components/dashboard/LabResults'
+import WebcamQuality from '../components/dashboard/WebcamQuality'
 import SignalTable from '../components/dashboard/SignalTable'
 import SignalChart from '../components/dashboard/SignalChart'
 import PhaseTimeline from '../components/dashboard/PhaseTimeline'
@@ -47,7 +49,7 @@ export default function AnalyticsDashboard({
 
     getStudySessions(study.id)
       .then((records) => {
-        if (active) setSessions(records)
+        if (active) setSessions(records.filter(s => !s.isDemo))
       })
       .catch(() => {
         if (active) setError('Unable to load sessions.')
@@ -241,14 +243,19 @@ function SessionOverview({
     return <p role="alert" className="py-10 text-sm text-red-700">{error}</p>
   }
 
-  if (recoveryOnly) return <RecoveryWorkspace signals={signals} session={session} />
+  const webcam=signals.find(s=>s.method==='webcam-rppg' && s.type==='HR')
+  if (recoveryOnly) return <>
+    {webcam && <WebcamQuality hr={webcam}/>}
+    <LabResults signals={signals} session={session}/>
+    <RecoveryWorkspace signals={signals} session={session} />
+  </>
 
   const chartSignals = (
     ['HR', 'EDA', 'TEMP', 'BVP'] as const
   )
     .map((type) =>
       signals.find(
-        (signal) => signal.type === type && !signal.isProcessed
+        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg')
       )
     )
     .filter((signal) => signal !== undefined)
@@ -260,6 +267,8 @@ function SessionOverview({
         signals={signals}
         participantCount={participantCount}
       />
+      <LabResults signals={signals} session={session}/>
+      {webcam && <WebcamQuality hr={webcam}/>}
       {chartSignals.length > 0 && chartPhases.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
           <label className="flex cursor-pointer items-center gap-2">
