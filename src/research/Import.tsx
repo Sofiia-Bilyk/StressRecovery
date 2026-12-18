@@ -170,7 +170,7 @@ export default function Import({
               {files.map((f, i) => (
                 <section key={i} className="space-y-3">
                   <h3>
-                    {f.filename} · {f.rows.length} rows {f.e4 && '· Empatica E4'}
+                    {f.filename} · {f.rows.length} rows {f.hasStartTime && '· Fixed sampling rate'}
                   </h3>
                   <div className="overflow-auto">
                     <table>
@@ -197,7 +197,7 @@ export default function Import({
                     <label>
                       Timestamp
                       <select
-                        disabled={f.e4}
+                        disabled={f.hasStartTime}
                         value={f.time}
                         onChange={(e) => change(i, { time: +e.target.value })}
                       >
@@ -232,10 +232,10 @@ export default function Import({
                       />
                     </label>
                     <label>
-                      {f.e4 ? 'Epoch' : 'Offset'} (ms)
+                      {f.hasStartTime ? 'Epoch' : 'Offset'} (ms)
                       <input
                         type="number"
-                        disabled={f.e4}
+                        disabled={f.hasStartTime}
                         value={f.offset}
                         onChange={(e) => change(i, { offset: +e.target.value })}
                       />

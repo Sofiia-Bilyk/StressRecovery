@@ -12,7 +12,7 @@
     "check:research": "node scripts/checkResearch.mjs",
     "check:hosted": "node scripts/checkHosted.mjs",
     "start": "node scripts/serve.mjs",
-    "verify:empatica": "node scripts/verifyEmpatica.mjs",
+    "verify:recordings": "node scripts/verifyRecordings.mjs",
     "prepare:example": "node scripts/prepareExample.mjs",
     "preview": "vite preview"
   },

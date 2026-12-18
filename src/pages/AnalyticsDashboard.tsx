@@ -30,6 +30,11 @@ interface AnalyticsDashboardProps {
   onChangeStudy: () => void
 }
 
+// Older imports inferred device names from the file layout. Keep stored metadata intact.
+function displaySource(signal: Signal) {
+  return signal.method === 'wearable' ? {...signal, deviceName: 'Signal recording'} : signal
+}
+
 const tabs = ['Overview', 'Signal Analysis', 'Recovery Analysis', 'Comparisons','Manage']
 
 const selectStyle = `
@@ -206,7 +211,8 @@ function SessionOverview({
   participantCount: number
   recoveryOnly: boolean
 }) {
-  const [signals, setSignals] = useState<Signal[]>([])
+  const [records, setSignals] = useState<Signal[]>([])
+  const signals = useMemo(() => records.map(displaySource), [records])
   const groupId = useId()
   const [resetVersion, setResetVersion] = useState(0)
   const [showPhases, setShowPhases] = useState(true)
@@ -280,7 +286,7 @@ function SessionOverview({
         signals={signals}
         participantCount={participantCount}
       />
-      <Export session={session} signals={signals}/>
+      <Export session={session} signals={records}/>
       <LabResults signals={signals} session={session}/>
       {webcam && <WebcamQuality hr={webcam} wave={wave}/>}
       {chartSignals.length > 0 && chartPhases.length > 0 && (

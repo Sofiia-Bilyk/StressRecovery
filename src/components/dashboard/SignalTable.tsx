@@ -7,7 +7,7 @@ interface SignalTableProps {
 }
 
 export default function SignalTable({ signals }: SignalTableProps) {
-  const columns = ['Signal', 'Sampling rate', 'Samples', 'Unit', 'Device']
+  const columns = ['Signal', 'Sampling rate', 'Samples', 'Unit', 'Source']
 
   return (
     <section className="mt-8">

@@ -62,7 +62,7 @@ export function parseRegularSignal({
     sessionId,
     type,
     method: 'wearable',
-    deviceName: 'Empatica E4',
+    deviceName: 'Example recording',
     samplingRateHz,
     timestampsMs,
     isProcessed: false,

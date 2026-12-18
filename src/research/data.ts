@@ -40,7 +40,7 @@ export type FileMap = {
   seconds: boolean
   hz: number
   offset: number
-  e4: boolean
+  hasStartTime: boolean
 }
 export function parseTable(filename: string, csv: string): FileMap {
   const result = Papa.parse<string[]>(csv.replace(/^\uFEFF/, '').trimEnd(), {
@@ -53,12 +53,12 @@ export function parseTable(filename: string, csv: string): FileMap {
     throw Error(filename + ' needs a header and valid delimited records.')
   const first = rows.shift()!.map((x) => x.trim())
   const name = filename.replace(/\.csv$/i, '').toUpperCase()
-  const e4 =
+  const hasStartTime =
     ['HR', 'EDA', 'BVP', 'TEMP', 'ACC'].includes(name) &&
     Number(first[0]) > 1e8 &&
     Number(rows[0][0]) > 0
-  const hz = e4 ? Number(rows.shift()![0]) : 0
-  const header = e4 ? (name === 'ACC' ? ['ACC X', 'ACC Y', 'ACC Z'] : [name]) : first
+  const hz = hasStartTime ? Number(rows.shift()![0]) : 0
+  const header = hasStartTime ? (name === 'ACC' ? ['ACC X', 'ACC Y', 'ACC Z'] : [name]) : first
   if (
     !header.every(Boolean) ||
     new Set(header).size !== header.length ||
@@ -67,11 +67,11 @@ export function parseTable(filename: string, csv: string): FileMap {
   )
     throw Error(filename + ' needs unique column names and equal row widths.')
   const columns = header.map((label) => {
-    const type = types.find((t) => t.toUpperCase() === (e4 ? name : label.toUpperCase()))
+    const type = types.find((t) => t.toUpperCase() === (hasStartTime ? name : label.toUpperCase()))
     return {
       name: label,
       type: type ?? ('' as const),
-      unit: type ? (e4 && type === 'ACC' ? '1/64 g' : units[type]) : '',
+      unit: type ? (hasStartTime && type === 'ACC' ? '1/64 g' : units[type]) : '',
     }
   })
   const time = header.findIndex((h) => /^(time(stamp)?|elapsed)([ _]?(ms|s))?$/i.test(h))
@@ -81,9 +81,9 @@ export function parseTable(filename: string, csv: string): FileMap {
     columns,
     hz,
     time,
-    e4,
+    hasStartTime,
     seconds: /[ _]s$/i.test(header[time]),
-    offset: e4 ? Number(first[0]) * 1000 : 0,
+    offset: hasStartTime ? Number(first[0]) * 1000 : 0,
   }
 }
 const numeric = (x: string) => {
@@ -121,7 +121,7 @@ export function assemble(
     person = { id: id(), code: code.trim(), createdAt: now }
     study.participants.push(person)
   }
-  const origin = Math.min(...files.filter((f) => f.e4).map((f) => f.offset))
+  const origin = Math.min(...files.filter((f) => f.hasStartTime).map((f) => f.offset))
   const session: Session = {
     id: id(),
     studyId: study.id,
@@ -139,7 +139,7 @@ export function assemble(
   for (const f of files) {
     if (!Number.isFinite(f.hz) || f.hz < 0 || f.hz > 100000 || (f.time < 0 && !f.hz))
       throw Error('Choose a timestamp or positive sample rate for ' + f.filename)
-    const offset = f.offset - (f.e4 ? origin : 0)
+    const offset = f.offset - (f.hasStartTime ? origin : 0)
     let last = -1
     const times = f.rows.map((r, i) => {
       const t =
@@ -181,8 +181,8 @@ export function assemble(
         id: id(),
         sessionId: session.id,
         type: c.type,
-        method: f.e4 ? 'wearable' : 'unknown',
-        deviceName: f.e4 ? 'Empatica E4' : f.filename,
+        method: 'unknown',
+        deviceName: f.filename,
         samplingRateHz: rate,
         timestampsMs: times,
         isProcessed: false,

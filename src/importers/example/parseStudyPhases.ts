@@ -87,7 +87,7 @@ export function parseStudyPhases(
     id: crypto.randomUUID(),
     timestampMs: workingBaselineMs,
     type: 'working-baseline-start',
-    description: 'Recorded Empatica E4 event marker.',
+    description: 'Recorded event marker.',
   }
 
   const phases: ExperimentalPhase[] = protocol.map((phase) => {

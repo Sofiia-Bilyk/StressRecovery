@@ -30,6 +30,6 @@ See the in-app Documentation page and [webcam validation protocol](docs/webcam-v
 - `npm run lint` and `npm run build` check source and build the release.
 - `npm run check:lab` runs a disposable Chrome session with accelerated experiment timers, fake camera input and synthetic pulse tests against Vite development modules.
 - `npm run check:research` runs the built application in a disposable browser. Run after building. Supply a local URL to exercise an existing deployment. Set LAB_BROWSER to msedge for Edge.
-- `npm run verify:empatica` checks sample counts and timestamps against the online example files.
+- `npm run verify:recordings` checks sample counts and timestamps against the online example files.
 
 Public deployment requires a separate hosting decision, HTTPS and review of privacy, participant consent, model licensing and dataset permissions.

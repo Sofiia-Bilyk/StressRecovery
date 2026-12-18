@@ -42,11 +42,13 @@ test('Rejects malformed numeric values, duplicated timestamps, empty channels an
   const p = { name: 'A', startTimeMs: 0, endTimeMs: 900 }
   assert.throws(() => assemble([sample()], 'S', 'P', '', [p, p]))
 })
-test('Aligns independent E4 recording starts and preserves acceleration axes', () => {
+test('Aligns independent recording starts and preserves acceleration axes', () => {
   const hr = parseTable('HR.csv', '1600000000\n1\n75\n80')
   const acc = parseTable('ACC.csv', '1600000001,1600000001,1600000001\n32,32,32\n1,2,3\n2,3,4')
   const { signals } = assemble([hr, acc], 'Study', 'P', '', [])
   assert.equal(signals.length, 4)
+  assert.equal(signals[0].deviceName, 'HR.csv')
+  assert.equal(signals[0].method, 'unknown')
   assert.deepEqual(signals[2].timestampsMs, [1000, 1031.25])
 })
 test('Restoring produces separate linked records and rejects corrupted references', () => {

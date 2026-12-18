@@ -1,6 +1,6 @@
 import { openDatabase, STORES } from './database'
 import { getStudy } from './studyRepository'
-import { buildExampleStudy } from '../importers/empatica/buildExampleStudy'
+import { buildExampleStudy } from '../importers/example/buildExampleStudy'
 
 const exampleId = 'physionet-stress-resilience-v1'
 

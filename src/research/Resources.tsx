@@ -136,13 +136,13 @@ export function Documentation() {
       ['enable','Camera access requires separate consent. Participants can continue without it.','I agree · Enable camera and Continue without camera'],
       ['camera','Face a steady light. After 15 seconds, participants can start even with no signal, retry calibration or skip the camera.','No signal warning with start, retry and skip controls'],
     ],note:'Obtain appropriate ethics review and consent before human research. Use codes without names. Files may contain sensitive data. Agree on retention and withdrawal arrangements. The webcam uses local frames and only saves derived estimates and quality when the session is saved. No camera metric establishes psychological stress.'},
-    {title:'Import recordings',steps:[
+    {title:'Import physiological recordings',steps:[
       ['import','Choose Import Dataset in Study Library and select files for one session.','Import Dataset card'],
       ['mapping','Match the timestamp column and time unit to your file. Check each measurement and its unit.','Time in milliseconds and heart rate in bpm'],
     ],note:'Choose Import Dataset. Use one session per import and one measurement per numeric column. Repeat imports into the same study to add participants or sessions. Match column names, units and condition names across files. Enter elapsed seconds or milliseconds, or a fixed sampling rate. Empty cells, NA, NaN and null remain missing.'},
-    {title:'Import Empatica E4 files',steps:[
-      ['e4','Select the original regular CSV files together. Check the Empatica E4 label, sample preview and Hz value.','HR.csv detected as an Empatica E4 file sampled at 1 Hz'],
-    ],note:'Select HR.csv, EDA.csv, BVP.csv, TEMP.csv or ACC.csv together. Use original regular files with start epoch and sampling rate rows. Channels align to the earliest start. Map event tags manually by entering phases. Convert irregular IBI files to a header CSV with elapsed times before importing.'},
+    {title:'Check the sampling rate',steps:[
+      ['sampling','For a recording with evenly spaced samples and no time column, choose Generate from Hz. Enter the sampling rate in Hz and check the measurement unit.','Pulse.csv with heart rate in bpm sampled once per second'],
+    ],note:'Use the rate supplied with your recording. For example, 1 Hz means one sample per second. If samples arrive at irregular intervals, include an elapsed time column instead. Files with a recognized start time and sampling rate use those values automatically and align to the earliest start.'},
     {title:'Define phases during import',steps:[
       ['phases','Choose Add phase for each interval. Set the name, type and start and end in seconds. Then review and save the import.','Rest marked as recovery from 40 to 60 seconds'],
     ],note:'Avoid overlapping intervals. For recovery comparisons, include a baseline and pair each stress interval with its recovery. Keep condition names consistent across sessions.'},

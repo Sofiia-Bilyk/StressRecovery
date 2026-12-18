@@ -24,7 +24,7 @@ const server = await createServer({
 
 try {
   const { parseRegularSignal } = await server.ssrLoadModule(
-    '/src/importers/empatica/parseRegularSignal.ts'
+    '/src/importers/example/parseRegularSignal.ts'
   )
 
   for (const recording of recordings) {
