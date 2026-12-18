@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/checkExample.mjs && tsc -b && vite build",
     "lint": "eslint .",
     "test": "node --test",
     "check:lab": "node scripts/checkLab.mjs",
     "check:research": "node scripts/checkResearch.mjs",
+    "check:hosted": "node scripts/checkHosted.mjs",
     "start": "node scripts/serve.mjs",
     "verify:empatica": "node scripts/verifyEmpatica.mjs",
     "prepare:example": "node scripts/prepareExample.mjs",

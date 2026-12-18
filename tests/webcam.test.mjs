@@ -38,6 +38,32 @@ test('Flat, undersampled, out-of-band and common lighting signals are rejected',
   }
 })
 
+test('Brief tracking interruptions are missing during loss, then recover without a new 12 second warmup',()=>{
+  const run=begin(experiment())
+  const rec=recorder(run)
+  for(let t=0;t<=22000;t+=40){
+    const lost=(t>=14880&&t<=15120)||(t>=19000&&t<20000)
+    rec.read(t,lost?'Motion':rgb(t,72))
+  }
+  const hr=run.signals[0].channels[0].values
+  assert.equal(hr[13],72)
+  assert.equal(hr[14],null)
+  assert.equal(hr[15],72)
+  assert.equal(hr[19],null)
+  assert.equal(hr[21],null)
+})
+
+test('Sparse dropouts do not erase clean signal but frequent interruptions fail coverage',()=>{
+  for(const every of [3000,1000]){
+    const p=new Pulse()
+    for(let t=0;t<=16400;t+=40){
+      if(t%every<160)p.interrupt(t,'tracking')
+      else p.push(t,rgb(t,90))
+    }
+    assert.equal(p.bpm,every===3000?90:null)
+  }
+})
+
 test('Camera signals align with the session and preserve missing segments',()=>{
   const run=begin(experiment())
   const rec=recorder(run)

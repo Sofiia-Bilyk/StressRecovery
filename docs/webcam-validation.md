@@ -10,7 +10,9 @@ Select Estimated heart rate in a research draft. Retain a calibration phase befo
 
 The browser loads the [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) runtime and [Google model version 1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) locally. The model's SHA-256 is 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff. Review redistribution terms before deployment.
 
-Three landmark-relative boxes sample forehead and cheeks. BaseLine keeps mean RGB in a rolling memory buffer. It does not save frames, RGB or landmarks. Saving stores derived pulse, heart-rate estimates, timestamps, quality and session metadata locally. Derived data may still be sensitive.
+Three landmark-relative boxes sample forehead and cheeks. BaseLine keeps mean RGB in a rolling memory buffer. It does not save frames, RGB or landmarks. Online runs keep derived measurements in page memory until reload. Localhost runs can be saved to IndexedDB. Derived data may still be sensitive.
+
+The tracker dampens small shifts in the three sample boxes. Isolated interruptions invalidate the current estimate but preserve earlier samples. Spectral analysis requires at least 100 observed points over at least 9.7 seconds, rejects gaps longer than 450 ms and allows gaps over 120 ms to occupy at most 10% of the window. It suppresses extreme spikes for spectral estimation only. No samples are generated for missing frames. The calibration bar reflects elapsed window coverage, not accuracy.
 
 The projection adapts [Wang et al., Algorithmic Principles of Remote PPG](https://pubmed.ncbi.nlm.nih.gov/28113245/) for streaming. Each sample uses the final projected value of a trailing 1.6-second window. This differs from offline overlap-add POS. The relative pulse trace has arbitrary units. The estimator evaluates a Hann-weighted spectrum using callback times and a 10-second trailing window. Timing is relative to the session clock, not sensor exposure time. Pausing clears the window and excludes paused time.
 

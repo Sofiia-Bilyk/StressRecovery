@@ -10,8 +10,8 @@ const directory =
 async function loadCsv(filename: string) {
   const response = await fetch(`${directory}${filename}.csv`)
 
-  if (!response.ok) {
-    throw new Error(`Unable to load ${filename}.csv`)
+  if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error(`The deployment is missing ${filename}.csv. Rebuild with the PhysioNet example files.`)
   }
 
   return response.text()

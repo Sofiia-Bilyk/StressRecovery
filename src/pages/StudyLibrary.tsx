@@ -65,10 +65,8 @@ export default function StudyLibrary({
     try {
       const study = await loadExampleStudy()
       onOpenStudy(study)
-    } catch {
-      setExampleError(
-        'Unable to load the example study. Please try again.'
-      )
+    } catch (error) {
+      setExampleError('Unable to load the example study. '+(error instanceof Error ? error.message : 'Check browser storage.'))
     } finally {
       setLoadingExample(false)
     }

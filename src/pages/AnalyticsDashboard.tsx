@@ -22,6 +22,7 @@ import Analysis from '../research/Analysis'
 import Compare from '../research/Compare'
 import Manage from '../research/Manage'
 import Export from '../research/Export'
+import {temporaryStudy} from '../storage/temporary'
 
 interface AnalyticsDashboardProps {
   onUpdated:(study:Study)=>void
@@ -43,10 +44,12 @@ export default function AnalyticsDashboard({
 }: AnalyticsDashboardProps) {
   const [activeTab, setActiveTab] = useState('Overview')
   const [sessions, setSessions] = useState<Session[]>([])
+  const temporary=temporaryStudy(study.id)
+  const latest=temporary?.sessions.at(-1)
   const [participantId, setParticipantId] = useState(
-    study.participants[0]?.id ?? ''
+    latest?.participantId ?? study.participants[0]?.id ?? ''
   )
-  const [sessionId, setSessionId] = useState('')
+  const [sessionId, setSessionId] = useState(latest?.id??'')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -79,6 +82,7 @@ export default function AnalyticsDashboard({
 
   return (
     <div className="mx-auto max-w-[1440px]">
+      {temporary&&<p className="mb-4 rounded-lg bg-primary-light p-3 text-sm">Temporary results · Reload to clear all Virtual Lab data from this tab. Downloaded files remain on your device.</p>}
       <header>
         <h1 className="text-[28px] font-semibold tracking-tight">
           Analytics Dashboard

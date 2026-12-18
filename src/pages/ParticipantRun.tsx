@@ -1,5 +1,6 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react'
 import Preparation from './Preparation'
+import {online} from '../storage/temporary'
 import {useCamera} from '../webcam/useCamera'
 import LabResults from '../components/dashboard/LabResults'
 import {begin, breathing} from '../lab/run'
@@ -116,6 +117,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     setStatus('saving')
     try {
       const result = await saveRun(study, run.current)
+      if (online && full) void fullscreen()
       saved(result)
       setStatus('saved')
     } catch {
@@ -128,7 +130,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     className="lab m-0 h-dvh max-h-none w-screen max-w-none overflow-auto bg-white p-5 text-center text-foreground">
     <div className="mx-auto max-w-3xl">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white py-3">
-        <span className="text-muted">{protocol.demo ? 'Demo · Temporary' : 'BaseLine · Research'}</span>
+        <span className="text-muted">{protocol.demo ? 'Demo · Temporary' : online?'Temporary · Clears on reload':'BaseLine · Research'}</span>
         <button onClick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
         {status === 'running' && !paused && <button onClick={() => pause('Participant pause')}>Pause</button>}
         {status !== 'saving' && !paused && <button onClick={stop}>
@@ -153,6 +155,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
         {camera.devices.length>0 && <select aria-label="Camera" value={camera.selected} onChange={e=>camera.open(e.target.value)}>
           {camera.devices.map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera '+(i+1)}</option>)}
         </select>}
+        {camera.active&&<progress className="w-full accent-primary" aria-label="Calibration window filled" max={1} value={camera.progress}/>}
         <p role="status">{camera.message}</p>
         <div className="flex flex-wrap justify-center gap-2">
           {!camera.active && <button className="primary" onClick={()=>camera.open()}>I agree · Enable camera</button>}
@@ -210,7 +213,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           {recording && <LabResults session={recording.session} signals={recording.signals}/>}
           {status === 'error' && <p role="alert">Unable to save. Check browser storage and whether the study changed in another tab.</p>}
           {protocol.demo ? <button className="primary" onClick={exit}>Finish demo</button> : status === 'saved' ? <button className="primary" onClick={exit}>Saved · Return to lab</button> :
-            <button className="primary" disabled={status === 'saving'} onClick={persist}>Save session on this device</button>}
+            <button className="primary" disabled={status === 'saving'} onClick={persist}>{online?'View temporary dashboard':'Save session on this device'}</button>}
         </div>}
     </div>
   </dialog>

@@ -16,6 +16,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   const [devices,setDevices]=useState<MediaDeviceInfo[]>([])
   const [selected,setSelected]=useState('')
   const [ready,setReady]=useState(false)
+  const [progress,setProgress]=useState(0)
   const [boxes,setBoxes]=useState<number[][]>([])
   const [active,setActive]=useState(false)
   const stop=useCallback(()=>{
@@ -28,6 +29,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   async function open(id='') {
     stop()
     setActive(false)
+    setProgress(0)
     setReady(false)
     setBoxes([])
     setMessage('Waiting for camera and local face model…')
@@ -80,6 +82,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
       watchdog=window.setInterval(()=>{
         if (closed || clock.current || performance.now()-lastFrame<600) return
         calibration.reset('Waiting for frames')
+        setProgress(0)
         setReady(false)
         setMessage('No recent frames. Retry camera access.')
       },500)
@@ -93,14 +96,16 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
             const sample=tracker.read(element,model,t)
             if (elapsed!==undefined) capture.current?.read(elapsed,sample)
             else {
-              if (typeof sample==='string') calibration.reset(sample)
+              if (typeof sample==='string') calibration.interrupt(t,sample)
               else calibration.push(t,sample)
+              if(calibration.bpm===null)setReady(false)
               count++
               if (t-lastUpdate>400) {
                 const fps=Math.round(1000*count/(t-lastUpdate))
-                setReady(calibration.bpm!==null && fps>=12)
+                setReady(calibration.bpm!==null && fps>=10)
+                setProgress(calibration.progress)
                 setBoxes([...tracker.boxes])
-                setMessage((fps<12?'Low frame rate · ':'')+calibration.message+' · '+fps+' fps')
+                setMessage((fps<10?'Low frame rate · Close video apps · ':'')+calibration.message+' · '+fps+' fps')
                 lastUpdate=t
                 count=0
               }
@@ -122,6 +127,6 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     const stream=video.current?.srcObject as MediaStream|null
     stream?.getVideoTracks().forEach(track=>{track.enabled=!enabled})
   }
-  return {open,stop,start,pause,active,ready,message,devices,selected,boxes,
+  return {open,stop,start,pause,active,ready,progress,message,devices,selected,boxes,
     tick:(t:number)=>capture.current?.tick(t)}
 }

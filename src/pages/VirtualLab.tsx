@@ -10,6 +10,7 @@ import {
 import './VirtualLab.css'
 import ParticipantRun from './ParticipantRun'
 import {draftFor} from '../research/preferences'
+import {online} from '../storage/temporary'
 
 const kinds = Object.keys(templates) as Kind[]
 function time(seconds: number) {
@@ -26,9 +27,10 @@ interface Props {
   ref: Ref<{ canLeave: () => boolean }>
   active?: Study
   onSaved: (s: Study) => void
+  onResults: (s: Study) => void
 }
 
-export default function VirtualLab({active, onSaved, ref}: Props) {
+export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
   const [studies, setStudies] = useState<Study[]>([])
   const [draft, setDraft] = useState(() => draftFor(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
   const [dirty, setDirty] = useState(false)
@@ -59,7 +61,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
   }, [])
 
   useEffect(() => {
-    if (!dirty && !running) return
+    if (online || (!dirty && !running)) return
     function warn(event: BeforeUnloadEvent) { event.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
@@ -102,12 +104,13 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
     }
     try {
       if (saved) study = experiment(await saveStudy(study))
+      else if (online) study = experiment(await saveStudy(study))
       else await createStudy(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
       setDraft(study)
       onSaved(study)
       setDirty(false)
-      setMessage('Draft saved on this device.')
+      setMessage(online?'Temporary draft ready until reload.':'Draft saved on this device.')
     } catch {
       setMessage('Could not save. Your edits are still here. Check browser storage and try again.')
     } finally {
@@ -117,6 +120,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
 
   if (running) return <ParticipantRun study={running} close={() => setRunning(undefined)}
     saved={study => {
+      if (online) {onResults(study);return}
       setDraft(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
       onSaved(study)
@@ -159,6 +163,7 @@ export default function VirtualLab({active, onSaved, ref}: Props) {
         <button className="primary" disabled={!saved || dirty || !!errors.length} onClick={() => setRunning(draft)}>Run session</button>
       </div>
     </header>
+    {online&&<p className="rounded-lg bg-primary-light p-3">Online lab · Drafts and results stay in this tab only. Reloading clears them. Downloads you choose to keep are separate.</p>}
     <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session until the signal passes or the participant skips it. External sensors are planning options only.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">

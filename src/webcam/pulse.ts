@@ -23,14 +23,28 @@ function project(frames: Frame[]) {
 // Evaluate the spectrum at actual capture times instead of assuming a constant frame rate.
 export function spectrum(points: Point[]) {
   const rejected = {bpm:null, concentration:0}
-  if (points.length < 120) return rejected
+  if (points.length < 100) return rejected
   const start = points[0].t
   const span = points.at(-1)!.t-start
-  if (span < 9800 || points.some((p,i) => i && (p.t <= points[i-1].t || p.t-points[i-1].t > 150))) return rejected
+  if (span < 9700) return rejected
+  let lost = 0
+  for(let i=1;i<points.length;i++){
+    const dt=points[i].t-points[i-1].t
+    if(dt<=0||dt>450)return rejected
+    if(dt>120)lost+=dt
+  }
+  if(lost>span*.1)return rejected
   const offset = mean(points.map(p => p.value))
-  const data = points.map(p => ({
-    t:(p.t-start)/1000, value:(p.value-offset)*Math.sin(Math.PI*(p.t-start)/span)**2,
-  }))
+  // Suppress isolated extreme values in the spectrum only. Preserve the recorded trace.
+  const centered = points.map(p=>p.value-offset)
+  const median = centered.map(Math.abs).sort((a,b)=>a-b)[Math.floor(points.length/2)]
+  const bound = 6*median
+  const data = points.map((p,i) => {
+    const lo=Math.max(0,i-2),hi=Math.min(points.length,i+3)
+    const local=mean(centered.slice(lo,hi))
+    const value=Math.abs(centered[i])>bound?local:centered[i]
+    return {t:(p.t-start)/1000,value:value*Math.sin(Math.PI*(p.t-start)/span)**2}
+  })
   const amplitude = rms(data.map(p => p.value))
   if (!Number.isFinite(amplitude) || amplitude < .00008 || amplitude > .04) return rejected
   const power: number[] = []
@@ -58,6 +72,14 @@ export class Pulse {
   bpm: number | null = null
   concentration = 0
   message = 'Collecting steady frames'
+  progress = 0
+  interrupt(t:number,message:string) {
+    this.bpm=null
+    this.concentration=0
+    this.check=-Infinity
+    this.message=message
+    if(t-this.last>450)this.reset(message)
+  }
   reset(message: string) {
     this.frames = []
     this.points = []
@@ -65,17 +87,22 @@ export class Pulse {
     this.concentration = 0
     this.check = -Infinity
     this.message = message
+    this.progress=0
   }
   push(t: number, rgb: RGB) {
     if (t <= this.last) return null
-    if (t-this.last > 150) this.reset('Collecting steady frames')
+    if (t-this.last > 450) this.reset('Collecting steady frames')
     this.last = t
     const previous = this.frames.at(-1)
     if (previous && rgb.some((v,i)=>Math.abs(v-previous.rgb[i]) > 12))
       this.reset('Keep lighting steady')
     this.frames.push({t,rgb})
     while (this.frames[0].t < t-1600) this.frames.shift()
-    if (t-this.frames[0].t < 1450 || this.frames.length < 18) return null
+    this.progress=Math.min(1,(t-(this.points[0]?.t??this.frames[0].t)+(this.points.length?1450:0))/11250)
+    if (t-this.frames[0].t < 1420 || this.frames.length < 15) {
+      if(this.points.length)this.interrupt(t,'Keep the camera steady')
+      return null
+    }
     const value = project(this.frames)
     if (value === null || !Number.isFinite(value) || Math.abs(value)>.1) {
       this.reset('Insufficient color signal')
@@ -83,14 +110,15 @@ export class Pulse {
     }
     this.points.push({t,value})
     while (this.points[0].t < t-10000) this.points.shift()
-    if (t-this.points[0].t < 9800) {
+    if (t-this.points[0].t < 9700) {
+      this.bpm=null
       this.message = 'Hold still · ' + Math.ceil((10000-t+this.points[0].t)/1000) + 's remaining'
     } else if (t-this.check >= 950) {
       this.check = t
       const result = spectrum(this.points)
       this.bpm = result.bpm
       this.concentration = result.concentration
-      this.message = this.bpm === null ? 'Weak or irregular pulse signal' : 'Signal check passed'
+      this.message = this.bpm === null ? 'Weak signal · Face a steady light and relax your jaw' : 'Signal check passed'
     }
     return value
   }

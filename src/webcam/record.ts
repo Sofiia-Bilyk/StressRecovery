@@ -24,13 +24,14 @@ export function recorder(run: ReturnType<typeof begin>) {
     s.channels[0].values.push(value)
     s.channels[0].quality!.push(value===null?'missing':'good')
   }
-  function gap(reason: string) {
-    pulse.reset(reason)
+  function gap(reason: string,at?:number) {
+    if(at===undefined)pulse.reset(reason)
+    else pulse.interrupt(at,reason)
     const t=wave.timestampsMs.at(-1)
     if (t!==undefined && wave.channels[0].values.at(-1)!=null) add(wave,t+.001,null)
   }
   function tick(t: number) {
-    if (t-last>150 && pulse.frames.length) gap('Frame loss')
+    if (t-last>150 && pulse.frames.length) gap('Frame loss',t)
     while (next<=t) {
       const valid = next-last<=150 && last<=next
       add(hr,next,valid?pulse.bpm:null)
@@ -45,7 +46,7 @@ export function recorder(run: ReturnType<typeof begin>) {
       tick(t)
       last=t
       if (typeof sample==='string') {
-        gap(sample)
+        gap(sample,t)
         return
       }
       const value=pulse.push(t,sample)

@@ -1,5 +1,6 @@
 import { openDatabase, STORES } from './database'
 import type { Study } from '../types/study'
+import {forgetStudy,isTemporary,storeTemporary,temporaryStudies,temporaryStudy} from './temporary'
 
 async function executeStudyRequest<T>(
   mode: IDBTransactionMode,
@@ -31,6 +32,10 @@ async function executeStudyRequest<T>(
 }
 
 export async function createStudy(study: Study): Promise<void> {
+  if (isTemporary(study)) {
+    storeTemporary({study,sessions:[],signals:[]},false)
+    return
+  }
   await executeStudyRequest(
     'readwrite',
     store => store.add(study)
@@ -40,6 +45,8 @@ export async function createStudy(study: Study): Promise<void> {
 export async function getStudy(
   id: string
 ): Promise<Study | undefined> {
+  const temporary = temporaryStudy(id)
+  if (temporary) return temporary.study
   return executeStudyRequest(
     'readonly',
     store => store.get(id)
@@ -52,12 +59,16 @@ export async function getAllStudies(): Promise<Study[]> {
     store => store.getAll()
   )
 
-  return studies.sort(
+  return [...temporaryStudies(), ...studies.filter(s=>!temporaryStudy(s.id))].sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   )
 }
 
 export async function saveStudy(study: Study): Promise<Study> {
+  if (isTemporary(study)) {
+    const current=temporaryStudy(study.id)
+    return storeTemporary({study:{...study,updatedAt:current?.study.updatedAt??study.updatedAt},sessions:[],signals:[]},true)
+  }
   const updated = {...study, updatedAt: new Date().toISOString()}
   await executeStudyRequest(
     'readwrite',
@@ -67,6 +78,7 @@ export async function saveStudy(study: Study): Promise<Study> {
 }
 
 export async function deleteStudy(id: string): Promise<void> {
+  if (forgetStudy(id)) return
   const database = await openDatabase()
 
   try {

@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {problem} from '../lab/run'
+import {online} from '../storage/temporary'
 import type {Experiment} from '../lab/protocol'
 
 export default function Preparation({study,start}: {study: Experiment, start: () => void}) {
@@ -20,8 +21,9 @@ export default function Preparation({study,start}: {study: Experiment, start: ()
       Breathe comfortably and stop if you feel uncomfortable. Participation is voluntary.</p>
     <p>We record phase times, interruptions, task prompts, questionnaire submissions and selected measures
       ({collected.join(', ') || 'none'}). No microphone.</p>
-    {p.measurements.includes('Estimated heart rate') && <p>After practice, you may choose webcam processing. We analyze face color locally to estimate heart rate and relative pulse. Only estimates and signal quality are retained if you save. You can decline without leaving the study.</p>}
-    <p>{p.demo ? 'Your demo stays in memory. Leaving results discards it.' :
+    {p.measurements.includes('Estimated heart rate') && <p>After practice, you may choose webcam processing. We analyze face color locally to estimate heart rate and relative pulse. No video is saved. You can decline without leaving the study.</p>}
+    <p>{p.demo ? 'Your demo stays in memory. Leaving results discards it.' : online ?
+      'Your results stay in this tab only. Reload to clear them before another participant starts. Any files you download remain on your device.' :
       'You decide at the end whether to save under a participant code. Saved data stays in this browser until deleted. Others with access to this browser may see it.'}
       {' '}Stop at any time to discard unsaved responses.</p>
     <label><input type="checkbox" required/> I understand and voluntarily agree to participate.</label>

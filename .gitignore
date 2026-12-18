@@ -23,5 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
-# Downloaded PhysioNet example recordings
+# Only the five published p01 example files belong in the release.
 /public/examples/physionet/p01/*.csv
+!/public/examples/physionet/p01/HR.csv
+!/public/examples/physionet/p01/EDA.csv
+!/public/examples/physionet/p01/BVP.csv
+!/public/examples/physionet/p01/TEMP.csv
+!/public/examples/physionet/p01/tags.csv

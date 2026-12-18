@@ -1,4 +1,5 @@
 import { openDatabase, STORES } from './database'
+import {isTemporary,storeTemporary} from './temporary'
 import type { Bundle } from '../research/data'
 import type { Study } from '../types/study'
 import { getStudySessions, getSessionSignals } from './recordingRepository'
@@ -8,6 +9,7 @@ export async function snapshot(study: Study): Promise<Bundle> {
   return { study, sessions, signals }
 }
 export async function writeBundle(data: Bundle, append = false, remove?: string) {
+  if (isTemporary(data.study)) return storeTemporary(data,append,remove)
   const db = await openDatabase()
   const updated = { ...data.study, updatedAt: new Date().toISOString() }
   try {

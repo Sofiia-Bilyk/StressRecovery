@@ -1,15 +1,22 @@
 import {openDatabase, STORES} from './database'
 import type {begin} from '../lab/run'
 import type {Experiment} from '../lab/protocol'
+import {online,storeTemporary} from './temporary'
 
 export async function saveRun(study: Experiment, run: ReturnType<typeof begin>) {
   if (run.session.isDemo || run.session.status !== 'completed' || run.session.studyId !== study.id)
     throw new Error('Only completed research sessions can be saved to their study.')
-  const db = await openDatabase()
   const updated = {...study, updatedAt: new Date().toISOString()}
   if (!study.participants.some(p => p.id === run.person.id)) {
     updated.participants = [...study.participants, run.person]
   }
+  if (online) {
+    const temporary=storeTemporary({
+      study:{...updated,updatedAt:study.updatedAt},sessions:[run.session],signals:run.signals,
+    },true)
+    return {...temporary,protocol:study.protocol}
+  }
+  const db = await openDatabase()
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(Object.values(STORES), 'readwrite')

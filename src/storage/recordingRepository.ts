@@ -2,6 +2,7 @@ import { openDatabase, STORES } from './database'
 
 import type { Session } from '../types/session'
 import type { Signal } from '../types/signal'
+import {temporarySignals,temporaryStudy} from './temporary'
 
 async function getRecordsByIndex<T>(
   storeName: string,
@@ -40,6 +41,8 @@ async function getRecordsByIndex<T>(
 export async function getStudySessions(
   studyId: string
 ): Promise<Session[]> {
+  const temporary = temporaryStudy(studyId)
+  if (temporary) return temporary.sessions
   const sessions = await getRecordsByIndex<Session>(
     STORES.sessions,
     'studyId',
@@ -58,6 +61,8 @@ export async function getStudySessions(
 export async function getSessionSignals(
   sessionId: string
 ): Promise<Signal[]> {
+  const temporary = temporarySignals(sessionId)
+  if (temporary) return temporary
   return getRecordsByIndex<Signal>(
     STORES.signals,
     'sessionId',

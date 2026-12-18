@@ -8,7 +8,11 @@ Use Node.js 24 and npm. Run `npm ci`, then `npm run dev` for development. For th
 
 Browser data belongs to the exact origin. Development and production addresses have separate IndexedDB stores. Use **Manage → Back up study** and **Study Library → Import Dataset** to transfer a copy. Do not place personal study files under public/ or dist/. The JSON backup is unencrypted. Keep copies private and apply your study retention policy.
 
-The optional example uses [Roy & Nuamah on PhysioNet](https://physionet.org/content/neuro-stress-resilience-hci/1.0.0/). Review the dataset license and attribution before redistribution. Run `npm run prepare:example` before building to populate the ignored participant files. Build output includes files present under public/ at build time.
+## Vercel and online sessions
+
+Deploy the repository root using the included vercel.json. The Vite build verifies all five [Roy & Nuamah PhysioNet example files](https://physionet.org/content/neuro-stress-resilience-hci/1.0.0/) against published checksums and copies them to dist. Keep [attribution and ODbL notice](public/examples/physionet/ATTRIBUTION.txt) with the data. Run `npm run prepare:example` only to replace missing or damaged originals.
+
+On hosts other than localhost, 127.0.0.1 and [::1], new Virtual Lab studies, participant records, session responses and recordings live in page memory only. Use View temporary dashboard after debriefing. Reload between participants. A refresh discards the page's lab data. Earlier saved data, non-lab imports, example data, browser preferences and explicit downloads are unaffected. Run `npm run check:hosted` after building to exercise a simulated HTTPS origin with an isolated Chrome profile.
 
 ## Research workflow
 

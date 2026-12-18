@@ -18,6 +18,7 @@ export class Tracker {
   boxes: Box[] = []
   checked = -Infinity
   warning = ''
+  guidance = ''
   previousLight = 0
   constructor() {
     this.canvas.width=320
@@ -32,22 +33,24 @@ export class Tracker {
       const last = this.boxes
       this.boxes=[]
       this.warning=''
-      if (faces.length !== 1) return faces.length ? 'Only one person should be visible' : 'Center your face in the frame'
+      if (faces.length !== 1) return this.guidance=faces.length ? 'Only one person should be visible' : 'Center your face in the frame'
       const f=faces[0]
       const width = Math.abs(f[454].x-f[234].x)*320
-      if (width<75) return 'Move a little closer'
-      if (Math.abs(f[1].x-(f[234].x+f[454].x)/2)*320 > width*.18) return 'Look straight ahead'
+      if (width<75) return this.guidance='Move a little closer'
+      if (Math.abs(f[1].x-(f[234].x+f[454].x)/2)*320 > width*.18) return this.guidance='Look straight ahead'
       // Forehead between the hairline and brow, plus the two upper cheeks.
       const boxes: Box[] = [[10,9],[50,101],[280,330]].map(([a,b],i) => {
-        const w=Math.round(width*(i ? .13 : .29)), h=Math.round(width*.09)
+        const w=Math.round(width*(i ? .16 : .32)), h=Math.round(width*.11)
         return [Math.round((f[a].x+f[b].x)*160-w/2),Math.round((f[a].y+f[b].y)*120-h/2),w,h]
       })
-      if (boxes.some(([x,y,w,h])=>x<0 || y<0 || x+w>320 || y+h>240)) return 'Move back into view'
+      if (boxes.some(([x,y,w,h])=>x<0 || y<0 || x+w>320 || y+h>240)) return this.guidance='Move back into view'
       if (last.length && boxes.some(([x,y],i)=>Math.hypot(x-last[i][0],y-last[i][1])>width*.045))
         this.warning='Hold your head still'
-      this.boxes=boxes
+      // Dampen one-pixel landmark jitter without following a large movement slowly.
+      this.boxes=!last.length||this.warning ? boxes : boxes.map((box,i)=>
+        box.map((v,j)=>Math.round(.6*last[i][j]+.4*v)) as Box)
     }
-    if (!this.boxes.length) return 'Center one face in the frame'
+    if (!this.boxes.length) return this.guidance
     if (this.warning) return this.warning
     const rgb: RGB = [0,0,0]
     let pixels=0, count=0

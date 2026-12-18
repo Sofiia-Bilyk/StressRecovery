@@ -53,7 +53,7 @@ export default function App() {
             onStudyDeleted={clearDeletedStudy}
           />
         ) : activePage === 'Virtual Lab' ? (
-          <VirtualLab ref={lab} active={activeStudy} onSaved={setActiveStudy} />
+          <VirtualLab ref={lab} active={activeStudy} onSaved={setActiveStudy} onResults={openStudy} />
         ) : activePage === 'Analytics Dashboard' && activeStudy ? (
           <Suspense fallback={<p>Loading dashboard…</p>}><AnalyticsDashboard
             key={activeStudy.id+activeStudy.updatedAt}
