@@ -123,3 +123,35 @@ export class Pulse {
     return value
   }
 }
+
+export type Regions = {zones:(RGB|null)[]}
+export function grade(bpm:number|null, concentration:number|null) {
+  if (bpm==null) return concentration ? 'Weak' : 'No signal'
+  return (concentration??0)>=.75 ? 'Good' : 'Moderate'
+}
+
+// Keep separate histories so glare or motion on one cheek cannot reset the others.
+export class RegionalPulse {
+  tracks=[new Pulse(),new Pulse(),new Pulse()]
+  selected=this.tracks[0]
+  get tracking(){return this.tracks.some(p=>p.frames.length)}
+  reset(reason:string){for(const p of this.tracks)p.reset(reason)}
+  interrupt(t:number,reason:string){for(const p of this.tracks)p.interrupt(t,reason)}
+  push(t:number,sample:RGB|Regions){
+    const zones='zones' in sample ? sample.zones : [sample]
+    const values=this.tracks.map((p,i)=>{
+      const rgb=zones[i]
+      if(rgb)return p.push(t,rgb)
+      p.interrupt(t,'Adjust lighting')
+      return null
+    })
+    const previous=this.selected
+    const ranked=this.tracks.filter((_,i)=>zones[i]).sort((a,b)=>
+      Number(b.bpm!==null)-Number(a.bpm!==null)||b.concentration-a.concentration||b.progress-a.progress)
+    const best=ranked[0]
+    if(best && (previous.bpm===null || best.concentration>previous.concentration+.08))
+      this.selected=best
+    // Break the waveform at changes of source.
+    return previous===this.selected ? values[this.tracks.indexOf(previous)] : null
+  }
+}

@@ -1,15 +1,15 @@
 import type {Signal} from '../types/signal'
 import type {begin} from '../lab/run'
-import {Pulse, type RGB} from './pulse.ts'
+import {RegionalPulse, type RGB, type Regions} from './pulse.ts'
 
 export function recorder(run: ReturnType<typeof begin>) {
-  const pulse = new Pulse()
+  const pulse = new RegionalPulse()
   function signal(type: 'HR'|'BVP', name: string, unit: string): Signal {
     return {
       id:crypto.randomUUID(), sessionId:run.session.id, method:'webcam-rppg', type,
       timestampsMs:[], samplingRateHz:type==='HR'?1:null, isProcessed:true,
       deviceName:'Webcam · experimental estimate',
-      processingDescription:'Causal POS 1.6 s · trailing 10 s spectrum · experimental quality limits',
+      processingDescription:'Adaptive regional selection · causal POS 1.6 s · trailing 10 s spectrum · experimental quality limits',
       channels:[{id:type,name,unit,values:[],quality:[]}],
     }
   }
@@ -31,17 +31,17 @@ export function recorder(run: ReturnType<typeof begin>) {
     if (t!==undefined && wave.channels[0].values.at(-1)!=null) add(wave,t+.001,null)
   }
   function tick(t: number) {
-    if (t-last>150 && pulse.frames.length) gap('Frame loss',t)
+    if (t-last>150 && pulse.tracking) gap('Frame loss',t)
     while (next<=t) {
       const valid = next-last<=150 && last<=next
-      add(hr,next,valid?pulse.bpm:null)
-      hr.channels[1].values.push(valid && pulse.check!==-Infinity?pulse.concentration:null)
+      add(hr,next,valid?pulse.selected.bpm:null)
+      hr.channels[1].values.push(valid && pulse.selected.check!==-Infinity?pulse.selected.concentration:null)
       next+=1000
     }
   }
   return {
     tick,gap,
-    read(t: number, sample: RGB|string) {
+    read(t: number, sample: RGB|Regions|string) {
       if (t<=last || t<0) return
       tick(t)
       last=t
@@ -50,7 +50,7 @@ export function recorder(run: ReturnType<typeof begin>) {
         return
       }
       const value=pulse.push(t,sample)
-      add(wave,t,pulse.bpm===null?null:value)
+      add(wave,t,pulse.selected.bpm===null?null:value)
     },
   }
 }

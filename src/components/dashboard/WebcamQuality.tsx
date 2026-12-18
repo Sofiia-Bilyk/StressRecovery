@@ -1,3 +1,4 @@
+import {grade} from '../../webcam/pulse'
 import {useMemo,useState} from 'react'
 import {explorePulse} from '../../webcam/explore'
 import {compareReference} from '../../webcam/compare'
@@ -10,10 +11,10 @@ export default function WebcamQuality({hr,wave}: {hr: Signal,wave?:Signal}) {
   const total=hr.timestampsMs.length
   const good=channel.values.filter(n=>n!=null).length
   function download() {
-    const lines=hr.timestampsMs.map((t,i)=>[t,channel.values[i],channel.quality?.[i],hr.channels[1]?.values[i]].join(','))
+    const lines=hr.timestampsMs.map((t,i)=>[t,channel.values[i],channel.quality?.[i],hr.channels[1]?.values[i],grade(channel.values[i],hr.channels[1]?.values[i]??null)].join(','))
     const link=document.createElement('a')
     link.download='webcam-estimates.csv'
-    link.href=URL.createObjectURL(new Blob([['timestampMs,estimatedBpm,quality,concentration',...lines].join('\n')],{type:'text/csv'}))
+    link.href=URL.createObjectURL(new Blob([['timestampMs,estimatedBpm,quality,concentration,signalGrade',...lines].join('\n')],{type:'text/csv'}))
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
   }
@@ -27,6 +28,7 @@ export default function WebcamQuality({hr,wave}: {hr: Signal,wave?:Signal}) {
   return <section className="my-6 space-y-3 rounded-panel border border-border p-5 text-sm">
     <h2 className="font-semibold">Webcam estimates · Experimental</h2>
     <p>{good} of {total} usable seconds · {total ? Math.round(100*(total-good)/total) : 100}% missing</p>
+    <p>{total?Math.round(100*good/total):0}% usable. CSV grades reflect spectral concentration, not verified accuracy. Good starts at 75%, moderate at 55%. Weak or absent estimates are marked missing.</p>
     <progress className="w-full accent-primary" max={total || 1} value={good}/>
     <p>Each estimate uses the preceding 10 seconds, which can span phase boundaries. Gaps include warm-up, motion and weak signals. Passing these checks does not establish accuracy.</p>
     <button className="text-primary underline" onClick={download}>Download estimates and quality CSV</button>

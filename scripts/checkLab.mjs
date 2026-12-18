@@ -33,7 +33,15 @@ try {
         checkedCamera=true
         await click('I agree · Enable camera')
         await expect(page.getByText(/fps/)).toBeVisible({timeout:20000})
-        await expect(page.getByRole('button',{name:'Start with webcam'})).toBeDisabled()
+        const start=page.getByRole('button',{name:'Start with webcam'})
+        await expect(start).toBeDisabled()
+        await page.clock.fastForward(16000)
+        await expect(page.getByText(/Heart rate may be missing/)).toBeVisible()
+        await click('Retry calibration')
+        await expect(page.getByText(/fps/)).toBeVisible({timeout:20000})
+        await expect(start).toBeDisabled()
+        await page.clock.fastForward(16000)
+        return start.click()
       }
       return click('Continue without camera')
     }
@@ -119,7 +127,7 @@ try {
         boxes=[]
         read(video,model,t) {
           const v=Math.sin(t*72*Math.PI/30000)
-          return [150+v*.2,100+v,75+v*.1]
+          return {zones:[null,[150+v*.2,100+v,75+v*.1],null]}
         }
       }`,
   }))

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react'
 import type {begin} from '../lab/run'
-import {Pulse} from './pulse'
+import {RegionalPulse,grade} from './pulse'
 import {recorder} from './record'
 import {preferences} from '../research/preferences'
 
@@ -16,7 +16,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   const [devices,setDevices]=useState<MediaDeviceInfo[]>([])
   const [selected,setSelected]=useState('')
   const [ready,setReady]=useState(false)
-  const [progress,setProgress]=useState(0)
+  const [remaining,setRemaining]=useState(15)
+  const [quality,setQuality]=useState('No signal')
   const [boxes,setBoxes]=useState<number[][]>([])
   const [active,setActive]=useState(false)
   const stop=useCallback(()=>{
@@ -29,7 +30,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   async function open(id='') {
     stop()
     setActive(false)
-    setProgress(0)
+    setRemaining(15)
+    setQuality('No signal')
     setReady(false)
     setBoxes([])
     setMessage('Waiting for camera and local face model…')
@@ -76,13 +78,17 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
       if (closed) { model.close(); return }
       face=model
       const tracker=new Tracker()
-      const calibration=new Pulse()
+      const calibration=new RegionalPulse()
       let lastUpdate=performance.now(),lastFrame=lastUpdate, count=0
+      const deadline=lastUpdate+15000
       setActive(true)
       watchdog=window.setInterval(()=>{
-        if (closed || clock.current || performance.now()-lastFrame<600) return
+        if (closed || clock.current) return
+        const now=performance.now()
+        setRemaining(Math.max(0,Math.ceil((deadline-now)/1000)))
+        if(now-lastFrame<600)return
         calibration.reset('Waiting for frames')
-        setProgress(0)
+        setQuality('No signal')
         setReady(false)
         setMessage('No recent frames. Retry camera access.')
       },500)
@@ -98,14 +104,15 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
             else {
               if (typeof sample==='string') calibration.interrupt(t,sample)
               else calibration.push(t,sample)
-              if(calibration.bpm===null)setReady(false)
+              const pulse=calibration.selected
+              if(pulse.bpm===null)setReady(false)
               count++
               if (t-lastUpdate>400) {
                 const fps=Math.round(1000*count/(t-lastUpdate))
-                setReady(calibration.bpm!==null && fps>=10)
-                setProgress(calibration.progress)
+                setReady(pulse.bpm!==null && fps>=10)
+                setQuality(fps<10?'No signal':grade(pulse.bpm,pulse.concentration))
                 setBoxes([...tracker.boxes])
-                setMessage((fps<10?'Low frame rate · Close video apps · ':'')+calibration.message+' · '+fps+' fps')
+                setMessage((fps<10?'Low frame rate · Close video apps · ':'')+pulse.message+' · '+fps+' fps')
                 lastUpdate=t
                 count=0
               }
@@ -127,6 +134,6 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     const stream=video.current?.srcObject as MediaStream|null
     stream?.getVideoTracks().forEach(track=>{track.enabled=!enabled})
   }
-  return {open,stop,start,pause,active,ready,progress,message,devices,selected,boxes,
+  return {open,stop,start,pause,active,ready,remaining,quality,message,devices,selected,boxes,
     tick:(t:number)=>capture.current?.tick(t)}
 }

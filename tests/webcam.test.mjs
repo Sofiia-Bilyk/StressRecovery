@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Pulse,spectrum} from '../src/webcam/pulse.ts'
+import {Pulse,spectrum,RegionalPulse,grade} from '../src/webcam/pulse.ts'
 import {recorder} from '../src/webcam/record.ts'
 import {compareReference} from '../src/webcam/compare.ts'
 import {experiment} from '../src/lab/protocol.ts'
@@ -84,4 +84,24 @@ test('Camera signals align with the session and preserve missing segments',()=>{
   assert.equal(report.rmse,2)
   assert.equal(report.bias,0)
   assert.throws(()=>compareReference(hr,'timestampMs,bpm\n13000,76\n13000,79'))
+})
+
+test('Regional tracking isolates glare, rejects missing data and reacquires a different cheek',()=>{
+  const p=new RegionalPulse()
+  for(let i=0;i<400;i++){
+    const t=i*33
+    p.push(t,{zones:[null,rgb(t,72),[100,100,100]]})
+  }
+  assert.equal(p.selected.bpm,72)
+  assert.equal(grade(p.selected.bpm,p.selected.concentration),'Good')
+  p.interrupt(14000,'Motion')
+  assert.equal(p.selected.bpm,null)
+  assert.equal(grade(null,0),'No signal')
+  assert.equal(grade(null,.44),'Weak')
+  assert.equal(grade(80,.6),'Moderate')
+  for(let i=0;i<400;i++){
+    const t=14100+i*33
+    p.push(t,{zones:[null,null,rgb(t,90)]})
+  }
+  assert.equal(p.selected.bpm,90)
 })

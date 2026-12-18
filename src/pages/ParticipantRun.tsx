@@ -147,7 +147,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
       </div>}
       {requested && <div inert={status!=='camera'} className={status==='camera' ? 'mx-auto max-w-xl space-y-4' : 'pointer-events-none fixed left-0 top-0 size-2 overflow-hidden opacity-0'}>
         <h1 className="text-2xl font-semibold">Optional webcam calibration</h1>
-        <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Use even lighting and hold still for at least 12 seconds. No video or face landmarks are saved.</p>
+        <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light. You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
         <div className={camera.active ? 'relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-xl' : 'hidden'}>
           <video ref={video} muted playsInline className="h-full w-full object-fill"/>
           {camera.boxes.map(([x,y,w,h],i)=><span key={i} className="absolute border-2 border-teal-300"
@@ -156,11 +156,18 @@ export default function ParticipantRun({study, close, saved}: Props) {
         {camera.devices.length>0 && <select aria-label="Camera" value={camera.selected} onChange={e=>camera.open(e.target.value)}>
           {camera.devices.map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera '+(i+1)}</option>)}
         </select>}
-        {camera.active&&<progress className="w-full accent-primary" aria-label="Calibration window filled" max={1} value={camera.progress}/>}
+        {camera.active&&<>
+          <progress className="w-full accent-primary" aria-label="Calibration time" max={15} value={camera.ready?15:15-camera.remaining}/>
+          <p className={'font-semibold '+({'Good':'text-green-800','Moderate':'text-yellow-800','Weak':'text-orange-800'}[camera.quality]??'text-red-800')}>
+            {camera.quality}{!camera.ready && camera.remaining>0 && ' · Start available in '+camera.remaining+'s'}
+          </p>
+          {!camera.ready && !camera.remaining && <p role="alert" className="text-orange-900">Heart rate may be missing. Tracking will continue and unreliable estimates will be excluded. Your other responses will still be recorded.</p>}
+        </>}
         <p role="status">{camera.message}</p>
         <div className="flex flex-wrap justify-center gap-2">
           {!camera.active && <button className="primary" onClick={()=>camera.open()}>I agree · Enable camera</button>}
-          {camera.active && <button className="primary" disabled={!camera.ready} onClick={()=>start(true)}>Start with webcam</button>}
+          {camera.active && <button className="primary" disabled={!camera.ready && camera.remaining>0} onClick={()=>start(true)}>Start with webcam</button>}
+          {camera.active && <button onClick={()=>camera.open(camera.selected)}>Retry calibration</button>}
           <button onClick={()=>start()}>Continue without camera</button>
         </div>
       </div>}

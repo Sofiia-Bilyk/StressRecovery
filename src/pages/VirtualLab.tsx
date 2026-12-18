@@ -186,7 +186,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
       <ul className="mt-1 list-disc pl-5">{blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>
     </div>}
     {online&&<p className="rounded-lg bg-primary-light p-3">Online lab · Drafts and results stay in this tab only. Reloading clears them. Downloads you choose to keep are separate.</p>}
-    <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session until the signal passes or the participant skips it. External sensors are planning options only.</p>
+    <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session for up to 15 seconds before webcam start becomes available, even with a weak signal. External sensors are planning options only.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2>Protocol timeline</h2>
