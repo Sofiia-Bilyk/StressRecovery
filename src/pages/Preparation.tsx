@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {problem} from '../lab/run'
 import {online} from '../storage/temporary'
-import type {Experiment} from '../lab/protocol'
+import {activities, type Experiment} from '../lab/protocol'
 
 export default function Preparation({study,start}: {study: Experiment, start: () => void}) {
   const {protocol: p} = study
@@ -9,19 +9,21 @@ export default function Preparation({study,start}: {study: Experiment, start: ()
   const [trial, setTrial] = useState(0)
   const [tasks] = useState(() => [0,1].map(i => problem(p.difficulty,i)))
   const [message, setMessage] = useState('')
-  const timed = p.phases.filter(item => !['welcome','debrief','calibration'].includes(item.kind) &&
-    (item.kind !== 'rating' || p.measurements.includes('Subjective stress')))
+  const timed = activities(p)
+  const arithmetic = timed.some(item=>item.kind==='arithmetic')
+  const camera = p.measurements.includes('Estimated heart rate')
   const seconds = timed.reduce((sum,item) => sum + item.seconds,0)
-  const collected = p.measurements.filter(m => ['Accuracy','Reaction time','Subjective stress'].includes(m))
+  const collected = p.measurements.filter(m => m==='Subjective stress'
+    ? timed.some(item=>item.kind==='rating') : arithmetic && ['Accuracy','Reaction time'].includes(m))
   if (stage === 0) return <form className="space-y-5 text-left" onSubmit={e => {e.preventDefault(); setStage(1)}}>
     <h1 className="text-3xl font-semibold">{p.phases[0].name}</h1>
     <p className="whitespace-pre-wrap">{p.phases[0].instructions}</p>
-    <p>{study.description || 'This session explores how stress changes during mental arithmetic and recovery.'}</p>
-    <p>Allow up to {Math.floor(seconds/60)}m {seconds%60}s after setup. Timed tasks may feel frustrating.
+    <p>{study.description || timed.map(item=>item.name).join(' → ')}</p>
+    <p>Allow up to {Math.floor(seconds/60)}m {seconds%60}s after setup. {arithmetic && 'Timed tasks may feel frustrating.'}
       Breathe comfortably and stop if you feel uncomfortable. Participation is voluntary.</p>
     <p>We record phase times, interruptions, task prompts, questionnaire submissions and selected measures
       ({collected.join(', ') || 'none'}). No microphone.</p>
-    {p.measurements.includes('Estimated heart rate') && <p>After practice, you may choose webcam processing. We analyze face color locally to estimate heart rate and relative pulse. No video is saved. You can decline without leaving the study.</p>}
+    {camera && <p>During setup, you may choose webcam processing. We analyze face color locally to estimate heart rate and relative pulse. No video is saved. You can decline without leaving the study.</p>}
     <p>{p.demo ? 'Your demo stays in memory. Leaving results discards it.' : online ?
       'Your results stay in this tab only. Reload to clear them before another participant starts. Any files you download remain on your device.' :
       'You decide at the end whether to save under a participant code. Saved data stays in this browser until deleted. Others with access to this browser may see it.'}
@@ -30,14 +32,14 @@ export default function Preparation({study,start}: {study: Experiment, start: ()
     <button className="primary">Continue to setup</button>
   </form>
 
-  if (stage === 1) return <form className="space-y-5 text-left" onSubmit={e => {e.preventDefault(); setStage(2)}}>
+  if (stage === 1) return <form className="space-y-5 text-left" onSubmit={e => {e.preventDefault(); if(arithmetic)setStage(2); else start()}}>
     <h1 className="text-3xl font-semibold">Get ready</h1>
     <p>Choose a quiet place, silence notifications and keep this tab visible.
       You can use a keyboard or touch screen. Try full screen for fewer distractions.</p>
-    <label>Check your input by entering 42<input required pattern="42" inputMode="numeric" autoComplete="off"/></label>
+    {arithmetic&&<label>Check your input by entering 42<input required pattern="42" inputMode="numeric" autoComplete="off"/></label>}
     <label><input required type="checkbox"/> I can read the screen and use the controls.</label>
     <label><input required type="checkbox"/> I am comfortable and ready to begin.</label>
-    <button className="primary">Practice arithmetic</button>
+    <button className="primary">{arithmetic?'Practice arithmetic':camera?'Continue to camera setup':'Start experiment'}</button>
   </form>
 
   return <div className="space-y-5">

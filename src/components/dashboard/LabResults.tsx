@@ -13,6 +13,7 @@ export default function LabResults({session, signals}: {session: Session, signal
   const missed = events.filter(e => e.type === 'timeout').length
   const correct = answers.filter(n => n === 100).length
   const interruptions = events.filter(e => e.type === 'interruption')
+  const pairs = cyclesFor(phases).pairs
   function rating(index: number) {
     const p = phases[index]
     if (p?.type !== 'questionnaire') return '—'
@@ -24,12 +25,12 @@ export default function LabResults({session, signals}: {session: Session, signal
     <p className="my-3 text-muted">{Math.round((session.durationMs ?? 0)/1000)} active seconds · {interruptions.length} interruptions</p>
     {answers.length > 0 && <p>{Math.round(correct/answers.length*100)}% accuracy · {correct} correct · {answers.length-correct-missed} incorrect · {missed} missed</p>}
     {times.length > 0 && <p>Mean response time · {Math.round(times.reduce((a,b) => a+b,0)/times.length)} ms across {times.length} answers</p>}
-    <div className="my-4 overflow-x-auto">
+    {pairs.length>0 ? <div className="my-4 overflow-x-auto">
       <table className="w-full whitespace-nowrap text-left">
         <caption className="mb-2 text-left font-medium">Reported stress · 0–10</caption>
         <thead><tr>{['Recovery','Before task','After task','After recovery'].map(label =>
           <th key={label} className="p-2 font-medium">{label}</th>)}</tr></thead>
-        <tbody>{cyclesFor(phases).pairs.map(({cycle,stress,recovery}) =>
+        <tbody>{pairs.map(({cycle,stress,recovery}) =>
           <tr className="border-t border-border" key={cycle}>
             <td className="p-2">{cycle}. {recovery.name}</td>
             <td className="p-2">{rating(phases.indexOf(stress)-1)}</td>
@@ -37,8 +38,9 @@ export default function LabResults({session, signals}: {session: Session, signal
             <td className="p-2">{rating(phases.indexOf(recovery)+1)}</td>
           </tr>)}</tbody>
       </table>
-    </div>
-    <p className="text-xs text-muted">A dash means no adjacent rating was recorded. These scores describe this session only. {session.notes}</p>
+    </div> : events.filter(e=>e.type==='rating').map(e=>
+      <p key={e.id}>{(e.timestampMs/1000).toFixed(1)} s · Stress rating {e.description}/10</p>)}
+    <p className="text-xs text-muted">{pairs.length>0 && 'A dash means no adjacent rating was recorded. '}{session.notes}</p>
     {interruptions.map(e => <p key={e.id}>{Math.round(e.timestampMs/1000)}s · {e.description}</p>)}
     {events.filter(e => ['questionnaire','skipped','missing'].includes(e.type)).map(e =>
       <p key={e.id}>{Math.round(e.timestampMs/1000)}s · {e.type} · {e.description}</p>)}

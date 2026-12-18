@@ -119,28 +119,41 @@ export function duration(phases: Phase[]) {
   return phases.reduce((sum, p) => sum + p.seconds, 0)
 }
 
-export function validate(study: Experiment) {
-  const { phases, measurements, participantCode, order } = study.protocol
-  const errors: string[] = []
-  for (const value of [study.protocol.deadline ?? 6, study.protocol.inhale ?? 4, study.protocol.exhale ?? 6]) {
-    if (!Number.isInteger(value) || value < 1 || value > 60) {
-      errors.push('Set the response deadline and breathing intervals to 1–60 whole seconds.')
-      break
-    }
-  }
-  if (!study.name.trim()) errors.push('Name your study.')
-  if (!study.researchQuestion?.trim() || !study.hypothesis?.trim()) errors.push('Add a research question and hypothesis.')
-  if (participantCode && !/^[A-Za-z0-9_-]{1,32}$/.test(participantCode)) errors.push('Use up to 32 letters, numbers, underscores or hyphens for the code.')
-  if (!measurements.length) errors.push('Select at least one measurement.')
-  const kinds = phases.map(p => p.kind)
-  if (kinds[0] !== 'welcome' || kinds.at(-1) !== 'debrief') errors.push('Start with consent and finish with debriefing.')
-  if (measurements.includes('Estimated heart rate') && (kinds.indexOf('calibration') < 1 || kinds.indexOf('calibration') > kinds.indexOf('baseline'))) errors.push('Calibrate the webcam before baseline.')
-  if (measurements.includes('Subjective stress') && !kinds.includes('rating')) errors.push('Add a stress rating or deselect subjective stress.')
-  if (!kinds.includes('baseline') || kinds.indexOf('baseline') > kinds.indexOf('arithmetic')) errors.push('Include a resting baseline before the first task.')
+export function activities(protocol: Protocol, phases = protocol.phases) {
+  return phases.filter(p => !['welcome','calibration','debrief'].includes(p.kind) &&
+    (p.kind !== 'rating' || protocol.measurements.includes('Subjective stress')))
+}
+
+export function recommendations({phases, measurements, order}: Protocol) {
+  const notes: string[] = []
+  if (!phases.some(p => p.kind === 'baseline'))
+    notes.push('Without a resting baseline, baseline-relative recovery metrics are unavailable.')
   const cycles = phases.filter(p => p.kind === 'arithmetic' || isRecovery(p))
-  if (!cycles.length || cycles.length % 2 || cycles.some((p,i) => isRecovery(p) !== Boolean(i % 2))) errors.push('Alternate arithmetic and recovery in complete pairs.')
-  const conditions = phases.filter(isRecovery).map(p => p.kind)
-  if (order !== 'Fixed' && conditions.join() === [...conditions].reverse().join()) errors.push('Use distinct forward and reverse recovery orders or choose Fixed.')
+  if (!cycles.length || cycles.length % 2 || cycles.some((p,i) => isRecovery(p) !== Boolean(i % 2)))
+    notes.push('Stress–recovery comparisons require paired tasks and recovery periods.')
+  if (order !== 'Fixed' && new Set(phases.filter(isRecovery).map(p=>p.kind)).size < 2)
+    notes.push('A single recovery condition has no alternate intervention order.')
+  if (phases.some(p=>p.kind==='rating') && !measurements.includes('Subjective stress'))
+    notes.push('Stress ratings will be skipped because subjective stress is deselected.')
+  return notes
+}
+
+export function validate(study: Experiment) {
+  const { phases, measurements, participantCode } = study.protocol
+  const errors: string[] = []
+  if (!study.name.trim()) errors.push('Name your study.')
+  if (participantCode && !/^[A-Za-z0-9_-]{1,32}$/.test(participantCode)) errors.push('Use up to 32 letters, numbers, underscores or hyphens for the code.')
+  const kinds = phases.map(p => p.kind)
+  if (kinds[0] !== 'welcome') errors.push('Place Welcome and consent first in the timeline.')
+  if (measurements.includes('Estimated heart rate') && kinds[1] !== 'calibration')
+    errors.push('Place Camera calibration immediately after consent for webcam measurements.')
+  if (!activities(study.protocol).length)
+    errors.push('Add at least one active experimental phase, such as Guided breathing.')
+  const invalid = (n:number) => !Number.isInteger(n) || n < 1 || n > 60
+  if (kinds.includes('arithmetic') && invalid(study.protocol.deadline ?? 6))
+    errors.push('Set the answer limit to 1–60 whole seconds.')
+  if (kinds.includes('breathing') && [study.protocol.inhale ?? 4,study.protocol.exhale ?? 6].some(invalid))
+    errors.push('Set inhale and exhale to 1–60 whole seconds each.')
   phases.forEach((p,i) => {
     if (!p.name.trim() || !p.instructions.trim() || !Number.isSafeInteger(p.seconds) || p.seconds < 1 || p.seconds > 86400)
       errors.push('Phase ' + (i+1) + ' needs a name, instructions and 1–86400 whole seconds.')

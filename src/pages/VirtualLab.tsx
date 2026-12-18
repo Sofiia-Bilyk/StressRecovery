@@ -4,23 +4,18 @@ import { createStudy, getAllStudies, saveStudy } from '../storage/studyRepositor
 import type { Study } from '../types/study'
 import {
   demonstration, duplicate, duration, experiment, isRecovery, orderedPhases, phase,
-  prepareStudy, sources, templates, validate,
+  prepareStudy, sources, templates, validate, recommendations,
   type Experiment, type Kind, type Phase, type Protocol,
 } from '../lab/protocol'
 import './VirtualLab.css'
 import ParticipantRun from './ParticipantRun'
+import Timeline from './Timeline'
 import {draftFor} from '../research/preferences'
 import {online} from '../storage/temporary'
 
 const kinds = Object.keys(templates) as Kind[]
 function time(seconds: number) {
   return Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'
-}
-function tone(p: Phase) {
-  if (isRecovery(p)) return 'bg-phase-recovery'
-  if (p.kind === 'arithmetic') return 'bg-phase-stress'
-  if (p.kind === 'baseline') return 'bg-phase-baseline'
-  return 'bg-surface'
 }
 
 interface Props {
@@ -38,6 +33,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
   const [running, setRunning] = useState<Experiment>()
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState(0)
+  const [removed, setRemoved] = useState<{item:Phase, index:number, next?:string}[]>([])
   const [adding, setAdding] = useState<Kind>('rating')
   const [preview, setPreview] = useState<Phase[]>()
   const [step, setStep] = useState(0)
@@ -46,7 +42,10 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
   const { phases, measurements } = protocol
   const current = phases[selected]
   const errors = validate(draft)
+  const notes = recommendations(protocol)
   const saved = studies.some(s => s.id === draft.id)
+  const blockers = [...errors]
+  if ((!saved || dirty) && draft.name.trim()) blockers.push('Save the current draft before starting.')
 
   useImperativeHandle(ref, () => ({
     canLeave: () => !running && !saving && (!dirty || window.confirm('Discard unsaved Virtual Lab edits?')),
@@ -78,9 +77,26 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
   function replace(change: Partial<Phase>) {
     configure({phases: phases.with(selected, {...current, ...change})})
   }
-  function move(to: number) {
-    const next = phases.toSpliced(selected, 1)
-    next.splice(to, 0, current)
+  function insert(index:number, item:Phase) {
+    configure({phases:phases.toSpliced(index,0,item)})
+    setSelected(index)
+  }
+  function remove(index:number) {
+    setRemoved([...removed,{item:phases[index],index,next:phases[index+1]?.id}])
+    configure({phases:phases.toSpliced(index,1)})
+    setSelected(Math.max(0,selected-(index<=selected?1:0)))
+  }
+  function undo() {
+    const last=removed.at(-1)
+    if(!last)return
+    const next=phases.findIndex(p=>p.id===last.next)
+    insert(next<0?Math.min(last.index,phases.length):next,last.item)
+    setRemoved(removed.slice(0,-1))
+  }
+  function move(to: number, from=selected, changes?: Partial<Phase>) {
+    if (to===from || to<0 || to>=phases.length) return
+    const next = phases.toSpliced(from, 1)
+    next.splice(to, 0, {...phases[from], ...changes})
     configure({phases: next})
     setSelected(to)
   }
@@ -89,6 +105,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
       ? 'Move unsaved edits to a new draft? The original will stay unchanged and the participant code will be cleared.'
       : 'Discard unsaved edits?')) return
     setDraft(next)
+    setRemoved([])
     setSelected(0)
     setDirty(copy)
     setMessage('')
@@ -160,9 +177,14 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
         <button disabled={!draft.name.trim()} onClick={() => open(duplicate(draft), true)}><Copy/>Use as template</button>
         <button className="primary" disabled={!draft.name.trim()} onClick={save}><Save/>Save draft</button>
         <button onClick={() => setRunning(demonstration())}>Try demo · 2–3 min</button>
-        <button className="primary" disabled={!saved || dirty || !!errors.length} onClick={() => setRunning(draft)}>Run session</button>
+        <button className="primary" aria-describedby={blockers.length?'session-blockers':undefined}
+          disabled={!!blockers.length} onClick={() => setRunning(draft)}>Run session</button>
       </div>
     </header>
+    {blockers.length>0 && <div id="session-blockers" role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-red-800">
+      <strong>Cannot start session</strong>
+      <ul className="mt-1 list-disc pl-5">{blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>
+    </div>}
     {online&&<p className="rounded-lg bg-primary-light p-3">Online lab · Drafts and results stay in this tab only. Reloading clears them. Downloads you choose to keep are separate.</p>}
     <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session until the signal passes or the participant skips it. External sensors are planning options only.</p>
     <section>
@@ -170,18 +192,16 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
         <h2>Protocol timeline</h2>
         <span className="measurement">{phases.length} phases · {phases.filter(isRecovery).length} recovery periods · {time(duration(phases))} planned</span>
       </div>
-      <div className="mt-4 flex gap-1 overflow-x-auto py-2">
-        {phases.map((p,i) => <button key={p.id} title={p.name + ' · ' + time(p.seconds)}
-          className={'segment ' + tone(p)} style={{flexGrow: p.seconds}}
-          aria-pressed={tab === 'Protocol builder' && selected === i}
-          onClick={() => {setSelected(i); setTab('Protocol builder')}}>
-          <strong>{i+1}</strong><span className="w-full truncate">{p.name}</span>{p.seconds}s
-        </button>)}
-      </div>
+      <Timeline phases={phases} selected={selected} select={setSelected} insert={insert}
+        remove={remove} move={move} replace={replace}/>
+      {removed.length>0&&<div role="status" className="flex flex-wrap items-center gap-3 text-muted">
+        Removed {removed.at(-1)?.item.name}<button onClick={undo}>Undo deletion</button>
+      </div>}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <details className="text-muted"><summary className="cursor-pointer">{errors.length ? errors.length + ' items to review' : 'Protocol checks passed'}</summary>
-          {errors.map(error => <p key={error}>{error}</p>)}
-        </details>
+        {notes.length>0 ? <details className="text-amber-800">
+          <summary className="cursor-pointer">Optional design notes ({notes.length})</summary>
+          {notes.map(note=><p key={note}>{note}</p>)}
+        </details> : !blockers.length && <span className="text-primary">Protocol checks passed</span>}
         <div className="flex flex-wrap gap-2">
           <button disabled={!phases.length} onClick={() => {setStep(0); setPreview(orderedPhases(protocol, 0))}}><Eye/>{protocol.order === 'Randomized' ? 'Preview random order' : 'Preview'}</button>
           {protocol.order === 'Counterbalanced' && <button disabled={!phases.length} onClick={() => {setStep(0); setPreview(orderedPhases(protocol, 1))}}>Preview alternate order</button>}
@@ -235,11 +255,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           <select aria-label="Phase to add" value={adding} onChange={e => setAdding(e.target.value as Kind)}>
             {kinds.map(k => <option key={k} value={k}>{templates[k][0]}</option>)}
           </select>
-          <button onClick={() => {
-            const at = phases.length ? selected+1 : 0
-            configure({phases:phases.toSpliced(at,0,phase(adding))})
-            setSelected(at)
-          }}><Plus/>{current ? 'Insert after selected' : 'Add phase'}</button>
+          <button onClick={() => insert(current?selected+1:0,phase(adding))}><Plus/>{current ? 'Insert after selected' : 'Add phase'}</button>
         </div>
         {phases.map((p,i) => <button key={p.id} className="mb-1 w-full justify-between" aria-pressed={selected === i} onClick={() => setSelected(i)}>
           <span>{i+1}. {p.name}</span><span>{p.seconds}s</span>
@@ -250,10 +266,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           <h2 className="mr-auto">Phase {selected+1}</h2>
           <button aria-label="Move earlier" disabled={!selected} onClick={() => move(selected-1)}><ArrowUp/></button>
           <button aria-label="Move later" disabled={selected === phases.length-1} onClick={() => move(selected+1)}><ArrowDown/></button>
-          <button onClick={() => {
-            configure({phases:phases.toSpliced(selected,1)})
-            setSelected(Math.max(0,selected-1))
-          }}><Trash2/>Remove</button>
+          <button onClick={() => remove(selected)}><Trash2/>Remove</button>
         </div>
         <label>Phase type<select value={current.kind} onChange={e => {
           const next = phase(e.target.value as Kind)

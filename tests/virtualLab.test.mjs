@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  experiment, duplicate, duration, orderedPhases, prepareStudy, validate, isRecovery,
+  experiment, duplicate, duration, orderedPhases, prepareStudy, validate, isRecovery, phase, recommendations,
 } from '../src/lab/protocol.ts'
 
 function example() {
@@ -44,7 +44,7 @@ test('Study round trip retains conditions and template reuse excludes identities
   assert.equal(study.protocol.phases.length, 15)
 })
 
-test('Validation identifies broken sequence, camera setup and invalid phase settings', () => {
+test('Only the camera and phase errors block an unpaired design', () => {
   const study = example()
   study.protocol.phases.splice(1,1)
   study.protocol.phases[0].seconds = 0
@@ -52,7 +52,25 @@ test('Validation identifies broken sequence, camera setup and invalid phase sett
   const errors = validate(study).join(' ')
   assert.match(errors, /webcam/)
   assert.match(errors, /seconds/)
-  assert.match(errors, /complete pairs/)
+  assert.equal(validate(study).length,2)
+  assert.match(recommendations(study.protocol).join(' '),/paired tasks/)
   study.protocol.phases = []
   assert.ok(validate(study).length)
+})
+
+test('Consent plus breathing runs with no task, debrief, baseline or research metadata',()=>{
+  const s=example()
+  s.hypothesis=s.researchQuestion=''
+  s.protocol.measurements=[]
+  s.protocol.deadline=0
+  s.protocol.phases=['welcome','breathing'].map(phase)
+  assert.deepEqual(validate(s),[])
+  s.protocol.measurements=['Estimated heart rate']
+  assert.match(validate(s).join(' '),/calibration/)
+  s.protocol.phases.splice(1,0,phase('calibration'))
+  assert.deepEqual(validate(s),[])
+  s.protocol.phases.pop()
+  assert.match(validate(s).join(' '),/active experimental/)
+  s.protocol.phases.shift()
+  assert.match(validate(s).join(' '),/consent/)
 })

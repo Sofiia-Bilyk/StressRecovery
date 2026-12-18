@@ -1,4 +1,4 @@
-import { orderedPhases, type Experiment, type Kind, type Protocol } from './protocol.ts'
+import { activities, orderedPhases, type Experiment, type Kind, type Protocol } from './protocol.ts'
 import type { PhaseType, Session } from '../types/session'
 import type { Signal } from '../types/signal'
 
@@ -39,9 +39,7 @@ export function begin(study: Experiment) {
   const startedAt = new Date().toISOString()
   const person = participant ?? {id: crypto.randomUUID(), code, createdAt: startedAt}
   const index = participant ? study.participants.indexOf(participant) : study.participants.length
-  const phases = orderedPhases(protocol, index).filter(p =>
-    p.kind !== 'calibration' && p.kind !== 'welcome' && p.kind !== 'debrief' &&
-    (p.kind !== 'rating' || protocol.measurements.includes('Subjective stress')))
+  const phases = activities(protocol, orderedPhases(protocol, index))
   const session: Session & {protocol: Protocol} = {
     id: crypto.randomUUID(), studyId: study.id, participantId: person.id,
     status: 'in-progress', startedAt, endedAt: null, durationMs: null, isDemo: !!protocol.demo,

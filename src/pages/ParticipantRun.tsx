@@ -15,6 +15,7 @@ interface Props {
 
 export default function ParticipantRun({study, close, saved}: Props) {
   const {protocol} = study
+  const debrief = protocol.phases.find(item=>item.kind==='debrief')
   const video = useRef<HTMLVideoElement>(null)
   const camera = useCamera(video)
   const [enabled,setEnabled]=useState(false)
@@ -207,9 +208,8 @@ export default function ParticipantRun({study, close, saved}: Props) {
             <button className="ml-2" type="button" onClick={() => tick([])}>Skip</button>
           </form>}
         </div> : view && <div className="mt-16 space-y-5">
-          <h1 className="text-3xl font-semibold">{protocol.phases.at(-1)?.name}</h1>
-          <p className="whitespace-pre-wrap">{protocol.phases.at(-1)?.instructions}</p>
-          <p>Take a moment to rest. Task performance and stress ratings can vary with practice, fatigue and task order.</p>
+          <h1 className="text-3xl font-semibold">{debrief?.name ?? 'Session complete'}</h1>
+          {debrief && <p className="whitespace-pre-wrap">{debrief.instructions}</p>}
           {recording && <LabResults session={recording.session} signals={recording.signals}/>}
           {status === 'error' && <p role="alert">Unable to save. Check browser storage and whether the study changed in another tab.</p>}
           {protocol.demo ? <button className="primary" onClick={exit}>Finish demo</button> : status === 'saved' ? <button className="primary" onClick={exit}>Saved · Return to lab</button> :
