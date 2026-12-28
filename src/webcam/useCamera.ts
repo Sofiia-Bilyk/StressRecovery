@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react'
 import type {begin} from '../lab/run'
 import {RegionalPulse,grade} from './pulse'
-import {v2Recorder} from './v2/record'
+import {v2Recorder,type Reading} from './v2/record'
 import type {pipeline} from './v2/pipeline'
 import {recorder} from './record'
 import {preferences} from '../research/preferences'
@@ -11,6 +11,7 @@ function attach(element: HTMLVideoElement, stream: MediaStream|null) {
 }
 
 export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) {
+  const remote=useRef<((r:Reading)=>void)|null>(null)
   const v2=useRef<ReturnType<typeof pipeline>|null>(null)
   const recording=useRef<ReturnType<typeof v2Recorder>|null>(null)
   const [files,setFiles]=useState<File[]>([])
@@ -32,6 +33,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
     if(elapsed!=null)recording.current?.finish(elapsed)
     cleanup.current()
     recording.current=null
+    remote.current=null
     capture.current=null
     clock.current=null
   },[])
@@ -101,7 +103,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
         lastUpdate=lastFrame=performance.now()
         const base=lastUpdate
         v2.current=pipeline(files,()=>clock.current?(clock.current()??NaN)/1000:(performance.now()-base)/1000,
-          (r,now)=>recording.current?.write(r,now*1000),fail)
+          (r,now)=>remote.current?remote.current(r):recording.current?.write(r,now*1000),fail)
       }
       const deadline=lastUpdate+15000
       setActive(true)
@@ -172,14 +174,20 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
       setMessage('Collecting a fresh pulse window')
     }else if(legacy)capture.current=recorder(run)
   }
+  function transmit(elapsed:()=>number|null,send:(r:Reading)=>void){
+    clock.current=elapsed
+    remote.current=send
+    v2.current?.clear()
+    setPolys([])
+  }
   function pause(enabled:boolean) {
-    if (!capture.current&&!recording.current) return
+    if (!capture.current&&!recording.current&&!remote.current) return
     v2.current?.clear()
     if(!enabled)recording.current?.gap(clock.current?.()??0)
     capture.current?.gap('Interrupted')
     const stream=video.current?.srcObject as MediaStream|null
     stream?.getVideoTracks().forEach(track=>{track.enabled=!enabled})
   }
-  return {open,stop,start,pause,active,ready,remaining,quality,message,devices,selected,boxes,files,setFiles,polys,progress,
+  return {open,stop,start,transmit,pause,active,ready,remaining,quality,message,devices,selected,boxes,files,setFiles,polys,progress,
     tick:(t:number)=>{capture.current?.tick(t);recording.current?.tick(t)}}
 }

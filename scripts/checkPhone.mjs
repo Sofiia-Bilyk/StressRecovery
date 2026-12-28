@@ -1,0 +1,115 @@
+import {chromium,expect} from '@playwright/test'
+import {createServer} from 'vite'
+import {readFile} from 'node:fs/promises'
+import {PeerServer} from 'peer'
+import jsQR from 'jsqr'
+import {PNG} from 'pngjs'
+let signal
+if(!process.env.PUBLIC_SIGNAL){
+  process.env.VITE_PEER_HOST='127.0.0.1'
+  process.env.VITE_PEER_PORT='5199'
+  await new Promise(resolve=>PeerServer({host:'127.0.0.1',port:5199},s=>{signal=s;resolve()}))
+}
+const server=await createServer({server:{host:'127.0.0.1',port:5196}})
+await server.listen()
+const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
+try{
+  const page=await browser.newPage()
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.setDefaultTimeout(10000)
+  const phone=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  phone.setDefaultTimeout(15000)
+  phone.on('pageerror',e=>errors.push(e.message))
+  for(const p of [phone,page]){
+    p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,160))})
+    await p.addInitScript(()=>{
+      const open=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+      window.opens=0
+      navigator.mediaDevices.getUserMedia=async opts=>{
+        window.opens++
+        window.stream=await open(opts)
+        return window.stream
+      }
+    })
+  }
+  await phone.route('**/v2/engine/tracking.ts*',route=>route.fulfill({
+    contentType:'application/javascript',
+    body:`export class Tracker {
+      sample(video,model,t){
+        const p=Math.sin(2*Math.PI*1.2*t)
+        const z=[0,1,2].map(k=>[151+k+.38*p,103+p,84+.15*p])
+        return {overlay:{points:[],polys:[]},frame:{t,z,tiles:z.map(rgb=>Array(6).fill(rgb)),x:.5,y:.5,motion:0,light:122,reason:''}}
+      }
+    }`
+  }))
+  await page.goto(server.resolvedUrls.local[0])
+  const click=name=>page.getByRole('button',{name,exact:typeof name==='string'}).first().click()
+  await click('Virtual Lab')
+  await page.getByPlaceholder('Name this experiment').fill('V2 verification')
+  await expect(page.getByLabel('Webcam engine')).toHaveValue('v2')
+  for(let i=15;i>=4;i--)await click(new RegExp('^Delete phase '+i+' ·'))
+  await click(/^Edit phase 3 /)
+  await page.getByLabel('Duration in seconds').fill('21')
+  await click('Apply changes')
+  await click('Save draft')
+  await click('Run session')
+  await page.getByRole('checkbox',{name:/voluntarily/}).check()
+  await click('Continue to setup')
+  for(const box of await page.getByRole('dialog').getByRole('checkbox').all())await box.check()
+  await click('Continue to camera setup')
+  await click('Use phone camera')
+  const image=page.getByAltText('Scan to pair phone camera')
+  await image.waitFor({timeout:20000})
+  const png=PNG.sync.read(Buffer.from((await image.getAttribute('src')).split(',')[1],'base64'))
+  const url=jsQR(new Uint8ClampedArray(png.data),png.width,png.height).data
+  expect(new URL(url).origin).toBe(new URL(page.url()).origin)
+  await phone.goto(url)
+  const tap=name=>phone.getByRole('button',{name,exact:true}).tap()
+  await tap('Pair with laptop')
+  expect(phone.url()).not.toContain('#phone=')
+  await phone.getByText(/Paired · set up/).waitFor()
+  expect(await phone.evaluate(()=>window.opens)).toBe(0)
+  await tap('I agree · Enable phone camera')
+  await expect(phone.getByText(/Signal detected/)).toBeVisible({timeout:35000})
+  await click('Start with phone')
+  await phone.getByText(/Recording · follow/).waitFor()
+  await click('Pause')
+  await phone.getByText('Paused by laptop').waitFor()
+  expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].enabled)).toBe(false)
+  await click('Resume session')
+  await phone.getByText(/Recording · follow/).waitFor()
+  expect(await page.evaluate(()=>window.opens)).toBe(0)
+  if(process.env.TEST_LOSS){
+    await tap('Disconnect phone')
+    await expect(page.getByText(/Phone disconnected/)).toBeVisible()
+    await click('Stop and discard')
+    await click('Withdraw and discard')
+    expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
+    console.log('Disconnect and withdrawal passed')
+  }else{
+    await expect(page.getByText('Session complete')).toBeVisible({timeout:30000})
+    await phone.getByText(/Connection ended/).waitFor()
+    expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
+    await click('Save session on this device')
+    await click('Saved · Return to lab')
+    await page.reload()
+    await click('V2 verification')
+    await expect(page.getByText(/PulseLab V2 · [1-9].*usable HR updates/)).toBeVisible()
+    const file=page.waitForEvent('download')
+    await click('Download estimates and quality CSV')
+    const rows=(await readFile(await (await file).path(),'utf8')).trim().split(/\r?\n/).slice(1).map(l=>l.split(','))
+    expect(rows.length).toBeGreaterThanOrEqual(20)
+    const usable=rows.filter(r=>r[1])
+    expect(usable.length).toBeGreaterThan(2)
+    expect(usable.every(r=>+r[0]>=10000&&Math.abs(+r[1]-72)<3&&+r[2]>=55)).toBe(true)
+    expect(errors).toEqual([])
+    console.log('Phone QR, consent, WebRTC, calibration, pause, session, reload, CSV passed',usable.length,'accepted of',rows.length)
+  }
+}finally{
+  await browser.close()
+  await server.close()
+  signal?.close()
+  // PeerServer schedules recurring cleanup timers even after its HTTP server closes.
+  if(signal)setTimeout(()=>process.exit(process.exitCode??0),100)
+}

@@ -248,7 +248,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           </select>
         </label>}
         {measurements.includes('Estimated heart rate') && protocol.webcamEngine!=='legacy' &&
-          <p className="text-sm text-muted">PulseLab V2 excludes HR windows spanning phases. Expect at least 10 seconds without HR at each transition. Short phases may lack enough data for recovery analysis.</p>}
+          <p className="text-sm text-muted">Choose laptop or phone camera during calibration. PulseLab V2 excludes HR windows spanning phases. Expect at least 10 seconds without HR at each transition. Short phases may lack enough data for recovery analysis.</p>}
         {Object.entries(sources).map(([source, options]) => <div key={source}>
           <p className="mb-1 text-xs font-medium text-muted">{source}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">{options.map(m =>

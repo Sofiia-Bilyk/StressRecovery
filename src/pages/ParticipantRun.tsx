@@ -1,4 +1,5 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react'
+import {useCompanion} from '../phone/useCompanion'
 import Preparation from './Preparation'
 import {usePico} from '../lab/usePico'
 import {serial} from '../lab/pico'
@@ -21,6 +22,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const legacy=protocol.webcamEngine==='legacy'
   const camera = useCamera(video,legacy)
+  const phone=useCompanion()
   const pico = usePico()
   const resumedAt = useRef(0)
   const [enabled,setEnabled]=useState(false)
@@ -55,6 +57,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     }
   }
   function exit() {
+    phone.close()
     pico.stop()
     camera.stop()
     if (full) void fullscreen()
@@ -64,6 +67,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     if (pauseTime.current) return
     pauseTime.current = performance.now()
     camera.pause(true)
+    phone.pause()
     setPaused(reason)
   }
   function stop() {
@@ -76,12 +80,16 @@ export default function ParticipantRun({study, close, saved}: Props) {
     if(requested)setStatus('camera')
     else start()
   }
-  function start(withCamera=false) {
+  function start(withCamera=false,withPhone=false) {
     run.current = begin(study)
     origin.current = performance.now()
     resumedAt.current=origin.current
     pico.start(run.current,at=>pauseTime.current || at<resumedAt.current ? null : at-origin.current)
-    if (withCamera) {
+    if(!withPhone)phone.close()
+    if(withPhone){
+      setEnabled(true)
+      phone.start(run.current,()=>pauseTime.current?null:performance.now()-origin.current)
+    } else if (withCamera) {
       setEnabled(true)
       camera.start(run.current, () => pauseTime.current ? null : performance.now()-origin.current)
       run.current.session.events.push({id:crypto.randomUUID(), type:'camera-consent',timestampMs:0,description:'Optional webcam enabled after calibration'})
@@ -97,9 +105,11 @@ export default function ParticipantRun({study, close, saved}: Props) {
     if (!active || pauseTime.current) return
     const now = performance.now() - origin.current
     camera.tick(now)
+    phone.tick(now)
     active.update(now, input)
     setView(active.view(now))
     if (active.session.status === 'completed') {
+      phone.close(now)
       pico.stop()
       camera.stop()
       setRecording(active)
@@ -128,6 +138,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     resumedAt.current=performance.now()
     pauseTime.current = 0
     camera.pause(false)
+    phone.resume()
     setPaused('')
   }
   async function persist() {
@@ -165,6 +176,20 @@ export default function ParticipantRun({study, close, saved}: Props) {
       {requested && <div inert={status!=='camera'} className={status==='camera' ? 'mx-auto max-w-xl space-y-4' : 'pointer-events-none fixed left-0 top-0 size-2 overflow-hidden opacity-0'}>
         <h1 className="text-2xl font-semibold">Optional webcam calibration</h1>
         <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light. You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
+        {phone.active && status!=='camera' ? null : phone.active ? <div className="space-y-3">
+          <p role="status">{phone.message}</p>
+          {phone.qr&&<>
+            <img className="mx-auto w-60 max-w-full" src={phone.qr} alt="Scan to pair phone camera"/>
+            <p>Use the same Wi-Fi. Keep this one-time code private. Tap Pair with laptop, then enable the phone camera.</p>
+            {['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&<p role="alert">This address only works on this computer. Open BaseLine on a shared HTTPS address to pair a physical phone.</p>}
+          </>}
+          <button className="primary" disabled={!phone.ready} onClick={()=>start(false,true)}>Start with phone</button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button onClick={phone.pair}>New QR code</button>
+            <button onClick={()=>phone.close()}>Use laptop instead</button>
+            <button onClick={()=>start()}>Continue without camera</button>
+          </div>
+        </div> : <>
         <div className={camera.active ? 'relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-xl' : 'hidden'}>
           <video ref={video} muted playsInline className="h-full w-full object-fill"/>
           {!!camera.polys.length && <svg aria-hidden="true" className="absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none">
@@ -192,11 +217,14 @@ export default function ParticipantRun({study, close, saved}: Props) {
         </>}
         <p role="status">{camera.message}</p>
         <div className="flex flex-wrap justify-center gap-2">
+          {!legacy && !camera.active && <button onClick={()=>{camera.stop();phone.pair()}}>Use phone camera</button>}
           {!camera.active && <button className="primary" onClick={()=>camera.open()}>I agree · Enable camera</button>}
           {camera.active && <button className="primary" disabled={!camera.ready && camera.remaining>0} onClick={()=>start(true)}>Start with webcam</button>}
           {camera.active && <button onClick={()=>camera.open(camera.selected)}>Retry calibration</button>}
           <button onClick={()=>start()}>Continue without camera</button>
         </div>
+        {!legacy&&!camera.active&&<p className="text-muted">Phone mode uses PulseLab V2 on your phone. PeerJS handles pairing. Only derived measurements and status travel directly to this laptop.</p>}
+        </>}
       </div>}
       {status==='sensor' && <div className="mx-auto max-w-xl space-y-4">
         <h1 className="text-2xl font-semibold">Optional skin conductance</h1>
@@ -227,7 +255,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           <progress className="w-full accent-primary" max={view.count} value={view.position+1}/>
           <div className="measurement text-muted">Phase {view.position+1} of {view.count} · {view.remaining}s remaining</div>
           <h1 aria-live="polite" className="text-3xl font-semibold">{p.name}</h1>
-          {enabled && <p className="text-muted">{camera.active ? legacy?'Webcam enabled · Estimates may have gaps':camera.message : 'Webcam disconnected · Continuing without video'}</p>}
+          {enabled && <p className="text-muted">{phone.active ? phone.message : camera.active ? legacy?'Webcam enabled · Estimates may have gaps':camera.message : 'Webcam disconnected · Continuing without video'}</p>}
           <progress className="w-full accent-primary" aria-label="Phase progress" max={p.seconds} value={view.elapsed/1000}/>
           {p.kind !== 'questionnaire' && <p className="whitespace-pre-wrap text-lg">{p.instructions}</p>}
           {p.kind === 'arithmetic' && view.task && <form key={view.trialStart} className="space-y-4" onSubmit={e => {

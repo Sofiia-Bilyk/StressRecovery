@@ -7,11 +7,13 @@ export type Reading = RollingResult & typeof empty & {
   epoch:number; wave:Point[]; agreement?:number|null
 }
 
+export type Observation=Pick<Reading,'time'|'windowStart'|'hr'|'raw'|'sqi'|'reason'|'wave'|'rmssd'|'sdnn'|'rr'|'regularity'|'agreement'> & {beats:{t:number;ms:number}[]}
+
 type Run=ReturnType<typeof begin>
 type Column=[string,string,string]
 
-export function v2Recorder(run:Run,models:string[]){
-  const source='PulseLab V2 · Fusion'
+export function v2Recorder(run:Run,models:string[],phone=false){
+  const source=phone?'PulseLab V2 · Phone camera':'PulseLab V2 · Fusion'
   const description='18 patches · POS/CHROM/GREEN/LGI/PCA/ICA · end-stamped trailing windows · phase-contained pre-Kalman HR. Neural checks: '+(models.join(', ')||'off')
   run.session.notes=[source,description,'Experimental webcam estimates. Pauses excluded.'].filter(Boolean).join(' · ')
   function create(type:Signal['type'],hz:number|null,columns:Column[]):Signal {
@@ -50,7 +52,7 @@ export function v2Recorder(run:Run,models:string[]){
     // Leave one worker deadline for an in-flight observation.
     while(next+1400<t){missing(next);next+=1000}
   }
-  function write(r:Reading,now:number){
+  function write(r:Observation,now:number){
     const t=r.time*1000
     if(t<next-0.001 || t>now+1)return
     while(next+1000<=t+0.001){missing(next);next+=1000}

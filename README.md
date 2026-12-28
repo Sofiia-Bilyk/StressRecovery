@@ -8,6 +8,10 @@ Use Node.js 24 and npm. Run `npm ci`, then `npm run dev` for development. For th
 
 Browser data belongs to the exact origin. Development and production addresses have separate IndexedDB stores. Use **Manage → Back up study** and **Study Library → Import Dataset** to transfer a copy. Do not place personal study files under public/ or dist/. The JSON backup is unencrypted. Keep copies private and apply your study retention policy.
 
+## Phone camera
+
+For PulseLab V2 experiments on a shared HTTPS deployment, choose **Use phone camera** during calibration. Scan the one-time QR on the same Wi-Fi. The phone processes video locally and sends derived measurements to the laptop. Read the [pairing, signaling privacy and validation guide](docs/phone-companion.md) before use.
+
 ## Vercel and online sessions
 
 Deploy the repository root using the included vercel.json. The Vite build verifies all five [Roy & Nuamah PhysioNet example files](https://physionet.org/content/neuro-stress-resilience-hci/1.0.0/) against published checksums and copies them to dist. Keep [attribution and ODbL notice](public/examples/physionet/ATTRIBUTION.txt) with the data. Run `npm run prepare:example` only to replace missing or damaged originals.
