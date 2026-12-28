@@ -28,6 +28,7 @@ export default function Preparation({study,start}: {study: Experiment, start: ()
       'Your results stay in this tab only. Reload to clear them before another participant starts. Any files you download remain on your device.' :
       'You decide at the end whether to save under a participant code. Saved data stays in this browser until deleted. Others with access to this browser may see it.'}
       {' '}Stop at any time to discard unsaved responses.</p>
+    {p.measurements.includes('EDA') && <p>You may also choose to record skin conductance estimates and raw sensor readings from a USB Pico GSR. You can skip the sensor and still participate.</p>}
     <label><input type="checkbox" required/> I understand and voluntarily agree to participate.</label>
     <button className="primary">Continue to setup</button>
   </form>

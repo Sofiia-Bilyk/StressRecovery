@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import {isPico} from '../lab/pico'
 
 import type { Study } from '../types/study'
 import type { PhaseType, Session } from '../types/session'
@@ -274,7 +275,7 @@ function SessionOverview({
   )
     .map((type) =>
       signals.find(
-        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg')
+        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg' || isPico(signal))
       )
     )
     .filter((signal) => signal !== undefined)

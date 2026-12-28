@@ -1,6 +1,8 @@
 import type {Session} from '../../types/session'
 import type {Signal} from '../../types/signal'
 import {cyclesFor} from '../../analysis/recoveryProfile'
+import {isPico} from '../../lab/pico'
+import {csv,download} from '../../research/data'
 
 export default function LabResults({session, signals}: {session: Session, signals: Signal[]}) {
   const {phases, events} = session
@@ -9,6 +11,23 @@ export default function LabResults({session, signals}: {session: Session, signal
     return signals.find(s => s.type === type)?.channels[0]?.values.filter((n): n is number => n != null) ?? []
   }
   const answers = values('accuracy')
+  const eda=signals.find(isPico)
+  const usable=eda ? values('EDA') : []
+  function exportEda(){
+    if(!eda)return
+    const baseline=phases.find(p=>p.type.endsWith('baseline') && p.endTimeMs!==null)
+    const [signal,raw]=eda.channels
+    const rest=signal.values.filter((g,i):g is number=>g!==null && !!baseline &&
+      eda.timestampsMs[i]>=baseline.startTimeMs && eda.timestampsMs[i]<baseline.endTimeMs!)
+    const mean=rest.length?rest.reduce((a,b)=>a+b,0)/rest.length:null
+    const rows=eda.timestampsMs.map((t,i)=>{
+      const g=signal.values[i],v=raw.values[i]
+      return [t,v,v===null?null:v*3.3/65535,g,g===null?null:1000/g,mean,
+        mean===null||g===null?null:g-mean,g===null?'outside_range':'in_range']
+    })
+    download('skin-conductance.csv',csv([
+      ['elapsed_ms','adc_u16_avg','estimated_volts','estimated_uS','estimated_kOhm','first_baseline_uS','delta_uS','estimate_status'],...rows]))
+  }
   const times = values('reaction-time')
   const missed = events.filter(e => e.type === 'timeout').length
   const correct = answers.filter(n => n === 100).length
@@ -22,7 +41,10 @@ export default function LabResults({session, signals}: {session: Session, signal
   }
   return <section className="my-6 rounded-panel border border-border p-5 text-left text-sm">
     <h2 className="font-semibold">{session.isDemo ? 'Demo results · Temporary' : 'Session results'}</h2>
+    {eda ? <p>Skin conductance · {usable.length ? (usable.reduce((a,b)=>a+b,0)/usable.length).toFixed(2)+' µS mean' : 'No calibrated values'} · {usable.length} of {eda.timestampsMs.length} received samples in range. Experimental estimate.</p> :
+      events.some(e=>e.type==='eda-consent') && <p>Skin conductance · No samples received during the session.</p>}
     <p className="my-3 text-muted">{Math.round((session.durationMs ?? 0)/1000)} active seconds · {interruptions.length} interruptions</p>
+    {eda && <button className="text-primary underline" onClick={exportEda}>Download skin conductance CSV</button>}
     {answers.length > 0 && <p>{Math.round(correct/answers.length*100)}% accuracy · {correct} correct · {answers.length-correct-missed} incorrect · {missed} missed</p>}
     {times.length > 0 && <p>Mean response time · {Math.round(times.reduce((a,b) => a+b,0)/times.length)} ms across {times.length} answers</p>}
     {pairs.length>0 ? <div className="my-4 overflow-x-auto">

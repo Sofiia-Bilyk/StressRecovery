@@ -1,5 +1,7 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react'
 import Preparation from './Preparation'
+import {usePico} from '../lab/usePico'
+import {serial} from '../lab/pico'
 import {online} from '../storage/temporary'
 import {useCamera} from '../webcam/useCamera'
 import LabResults from '../components/dashboard/LabResults'
@@ -18,6 +20,8 @@ export default function ParticipantRun({study, close, saved}: Props) {
   const debrief = protocol.phases.find(item=>item.kind==='debrief')
   const video = useRef<HTMLVideoElement>(null)
   const camera = useCamera(video)
+  const pico = usePico()
+  const resumedAt = useRef(0)
   const [enabled,setEnabled]=useState(false)
   const requested = protocol.measurements.includes('Estimated heart rate')
   const run = useRef<ReturnType<typeof begin> | null>(null)
@@ -50,6 +54,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     }
   }
   function exit() {
+    pico.stop()
     camera.stop()
     if (full) void fullscreen()
     close()
@@ -62,13 +67,19 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   function stop() {
     if (status === 'running') pause('Stop requested')
-    else if (status !== 'saving' && (status === 'ready' || status === 'camera' || status === 'saved' || protocol.demo ||
+    else if (status !== 'saving' && (status === 'ready' || status === 'sensor' || status === 'camera' || status === 'saved' || protocol.demo ||
       window.confirm('Discard these unsaved responses?'))) exit()
   }
 
+  function afterSetup() {
+    if(requested)setStatus('camera')
+    else start()
+  }
   function start(withCamera=false) {
     run.current = begin(study)
     origin.current = performance.now()
+    resumedAt.current=origin.current
+    pico.start(run.current,at=>pauseTime.current || at<resumedAt.current ? null : at-origin.current)
     if (withCamera) {
       setEnabled(true)
       camera.start(run.current, () => pauseTime.current ? null : performance.now()-origin.current)
@@ -85,6 +96,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     active.update(now, input)
     setView(active.view(now))
     if (active.session.status === 'completed') {
+      pico.stop()
       camera.stop()
       setRecording(active)
       setStatus('finished')
@@ -109,6 +121,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     const delay = performance.now() - pauseTime.current
     run.current?.interruption(pauseTime.current - origin.current, delay, paused)
     origin.current += delay
+    resumedAt.current=performance.now()
     pauseTime.current = 0
     camera.pause(false)
     setPaused('')
@@ -171,7 +184,31 @@ export default function ParticipantRun({study, close, saved}: Props) {
           <button onClick={()=>start()}>Continue without camera</button>
         </div>
       </div>}
-      {status === 'camera' ? null : status === 'ready' ? <Preparation study={study} start={()=>requested ? setStatus('camera') : start()}/> : p && view ?
+      {status==='sensor' && <div className="mx-auto max-w-xl space-y-4">
+        <h1 className="text-2xl font-semibold">Optional skin conductance</h1>
+        <p>Connect only the dedicated MicroPython Pico with the calibrated GSR sensor on GP26. Connecting interrupts its running program and starts a temporary 30-minute sampler.</p>
+        <p>Use only an approved, electrically isolated setup for human recordings. Keep electrodes off during connection. Skip if unsure.</p>
+        <p>Experimental range 2.00–9.53 µS. The calibration requires the original sensor, screw setting and supply. Outside this range only raw counts are saved.</p>
+        {pico.state==='live' && <figure className="rounded-lg border border-border p-3">
+          <figcaption>Skin conductance · last 15 seconds · preview only</figcaption>
+          <svg viewBox="0 0 500 108" className="w-full" role="img" aria-label="Conductance preview from 2 to 10 microsiemens">
+            {[2,6,10].map(n=><g key={n} transform={'translate(0 '+(126-12*n)+')'}>
+              <text x="0" y="4" fontSize="11">{n}</text>
+              <path d="M24 0H500" stroke="#dce6e5"/>
+            </g>)}
+            <path fill="none" stroke="currentColor" className="text-primary" strokeWidth="2"
+              d={pico.trace.map(({at,g},i,points)=>g===null?'':((points[i-1]?.g!=null && at-points[i-1].at<500?'L':'M')+
+                (499-(points.at(-1)!.at-at)*475/15000)+' '+(126-12*g))).join(' ')}/>
+          </svg>
+        </figure>}
+        {serial() ? <div className="flex flex-wrap justify-center gap-2">
+          {pico.state==='live' ? <button className="primary" onClick={afterSetup}>Continue with Pico</button> :
+            <button className="primary" disabled={pico.state==='connecting'} onClick={pico.connect}>I agree · Connect Pico</button>}
+        </div> : <p role="alert">USB serial unavailable. Try desktop Chrome or Edge on HTTPS or localhost.</p>}
+        <button onClick={()=>{pico.stop();afterSetup()}}>Continue without sensor</button>
+      </div>}
+      {pico.message && <p className="my-3 text-sm">{status==='sensor'||pico.state==='lost'?pico.message:'Skin conductance · Pico connected'}</p>}
+      {status === 'camera' ? null : status === 'ready' ? <Preparation study={study} start={()=>protocol.measurements.includes('EDA') ? setStatus('sensor') : afterSetup()}/> : p && view ?
         <div hidden={!!paused} key={p.id} className="mt-8 space-y-6">
           <progress className="w-full accent-primary" max={view.count} value={view.position+1}/>
           <div className="measurement text-muted">Phase {view.position+1} of {view.count} · {view.remaining}s remaining</div>
