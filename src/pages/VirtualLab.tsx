@@ -241,6 +241,14 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
         </div>
         <p className="text-muted">Insert an optional questionnaire in the builder. Enter one question per line in its instructions. Each uses a 0–10 scale.</p>
         <h2>Planned measurements</h2>
+        {measurements.includes('Estimated heart rate') && <label>Webcam engine
+          <select value={protocol.webcamEngine??'v2'} onChange={e=>configure({webcamEngine:e.target.value==='legacy'?'legacy':'v2'})}>
+            <option value="v2">PulseLab V2 · Fusion</option>
+            <option value="legacy">Legacy POS · Research comparison</option>
+          </select>
+        </label>}
+        {measurements.includes('Estimated heart rate') && protocol.webcamEngine!=='legacy' &&
+          <p className="text-sm text-muted">PulseLab V2 excludes HR windows spanning phases. Expect at least 10 seconds without HR at each transition. Short phases may lack enough data for recovery analysis.</p>}
         {Object.entries(sources).map(([source, options]) => <div key={source}>
           <p className="mb-1 text-xs font-medium text-muted">{source}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">{options.map(m =>

@@ -13,6 +13,13 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.setDefaultTimeout(5000)
   await page.clock.install()
+  // Chrome supplies native media timestamps even when Playwright jumps the page clock.
+  await page.addInitScript(()=>{
+    const request=HTMLVideoElement.prototype.requestVideoFrameCallback
+    HTMLVideoElement.prototype.requestVideoFrameCallback=function(callback){
+      return request.call(this,(_,meta)=>callback(performance.now(),{...meta,captureTime:performance.now()}))
+    }
+  })
   await page.goto(process.argv[2] || server.resolvedUrls.local[0])
   const click = name => page.getByRole('button',{name,exact:true}).click()
   const heading = name => expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
@@ -134,6 +141,7 @@ try {
   await page.reload()
   await click('Lab verification')
   await click('Virtual Lab')
+  await page.getByLabel('Webcam engine').selectOption('legacy')
   await page.getByLabel(/Anonymous participant/).fill('TEST')
   await click('Save draft')
   await click('Run session')

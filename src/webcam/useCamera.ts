@@ -1,6 +1,8 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react'
 import type {begin} from '../lab/run'
 import {RegionalPulse,grade} from './pulse'
+import {v2Recorder} from './v2/record'
+import type {pipeline} from './v2/pipeline'
 import {recorder} from './record'
 import {preferences} from '../research/preferences'
 
@@ -8,7 +10,12 @@ function attach(element: HTMLVideoElement, stream: MediaStream|null) {
   element.srcObject=stream
 }
 
-export function useCamera(video: RefObject<HTMLVideoElement|null>) {
+export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) {
+  const v2=useRef<ReturnType<typeof pipeline>|null>(null)
+  const recording=useRef<ReturnType<typeof v2Recorder>|null>(null)
+  const [files,setFiles]=useState<File[]>([])
+  const [polys,setPolys]=useState<number[][][]>([])
+  const [progress,setProgress]=useState(0)
   const cleanup=useRef<() => void>(()=>{})
   const capture=useRef<ReturnType<typeof recorder> | null>(null)
   const clock=useRef<(() => number|null) | null>(null)
@@ -21,7 +28,10 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   const [boxes,setBoxes]=useState<number[][]>([])
   const [active,setActive]=useState(false)
   const stop=useCallback(()=>{
+    const elapsed=clock.current?.()
+    if(elapsed!=null)recording.current?.finish(elapsed)
     cleanup.current()
+    recording.current=null
     capture.current=null
     clock.current=null
   },[])
@@ -31,6 +41,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     stop()
     setActive(false)
     setRemaining(15)
+    setProgress(0)
+    setPolys([])
     setQuality('No signal')
     setReady(false)
     setBoxes([])
@@ -42,6 +54,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     cleanup.current=()=>{
       if (closed) return
       closed=true
+      v2.current?.stop()
+      v2.current=null
       window.clearInterval(watchdog)
       if (callback) element.cancelVideoFrameCallback(callback)
       stream?.getTracks().forEach(track=>track.stop())
@@ -51,6 +65,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
     function fail() {
       if (closed) return
       capture.current?.gap('Camera lost')
+      recording.current?.gap(clock.current?.()??0)
       cleanup.current()
       setActive(false)
       setReady(false)
@@ -80,25 +95,49 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
       const tracker=new Tracker()
       const calibration=new RegionalPulse()
       let lastUpdate=performance.now(),lastFrame=lastUpdate, count=0
+      if(!legacy){
+        const {pipeline}=await import('./v2/pipeline')
+        if(closed)return
+        lastUpdate=lastFrame=performance.now()
+        const base=lastUpdate
+        v2.current=pipeline(files,()=>clock.current?(clock.current()??NaN)/1000:(performance.now()-base)/1000,
+          (r,now)=>recording.current?.write(r,now*1000),fail)
+      }
       const deadline=lastUpdate+15000
       setActive(true)
       watchdog=window.setInterval(()=>{
-        if (closed || clock.current) return
+        if (closed || clock.current?.()===null) return
         const now=performance.now()
-        setRemaining(Math.max(0,Math.ceil((deadline-now)/1000)))
+        if(!clock.current)setRemaining(Math.max(0,Math.ceil((deadline-now)/1000)))
         if(now-lastFrame<600)return
         calibration.reset('Waiting for frames')
+        v2.current?.clear()
+        setProgress(0)
         setQuality('No signal')
         setReady(false)
         setMessage('No recent frames. Retry camera access.')
       },500)
-      function frame() {
+      function frame(_:number,meta:VideoFrameCallbackMetadata) {
         if (closed) return
         try {
           const t=performance.now()
           lastFrame=t
           const elapsed=clock.current?.()
-          if (elapsed!==null) {
+          if(elapsed!==null && v2.current){
+            const stamp=meta.captureTime??meta.presentationTime??t
+            const ms=(elapsed??(t-deadline+15000))-Math.max(0,t-stamp)
+            const result=v2.current.read(element,model,ms/1000)
+            if(result && t-lastUpdate>250){
+              if(elapsed===undefined){
+                setPolys(result.polys)
+                setProgress(result.progress())
+                setReady(result.ready)
+                setQuality(result.quality)
+              }
+              setMessage(result.message)
+              lastUpdate=t
+            }
+          }else if (elapsed!==null && legacy) {
             const sample=tracker.read(element,model,t)
             if (elapsed!==undefined) capture.current?.read(elapsed,sample)
             else {
@@ -126,14 +165,21 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>) {
   }
   function start(run:ReturnType<typeof begin>, elapsed:()=>number|null) {
     clock.current=elapsed
-    capture.current=recorder(run)
+    if(v2.current){
+      v2.current.clear()
+      recording.current=v2Recorder(run,v2.current.names)
+      setPolys([])
+      setMessage('Collecting a fresh pulse window')
+    }else if(legacy)capture.current=recorder(run)
   }
   function pause(enabled:boolean) {
-    if (!capture.current) return
-    capture.current.gap('Interrupted')
+    if (!capture.current&&!recording.current) return
+    v2.current?.clear()
+    if(!enabled)recording.current?.gap(clock.current?.()??0)
+    capture.current?.gap('Interrupted')
     const stream=video.current?.srcObject as MediaStream|null
     stream?.getVideoTracks().forEach(track=>{track.enabled=!enabled})
   }
-  return {open,stop,start,pause,active,ready,remaining,quality,message,devices,selected,boxes,
-    tick:(t:number)=>capture.current?.tick(t)}
+  return {open,stop,start,pause,active,ready,remaining,quality,message,devices,selected,boxes,files,setFiles,polys,progress,
+    tick:(t:number)=>{capture.current?.tick(t);recording.current?.tick(t)}}
 }

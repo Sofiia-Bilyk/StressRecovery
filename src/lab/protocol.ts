@@ -31,6 +31,7 @@ export const sources = {
 type Measure = (typeof sources)[keyof typeof sources][number]
 
 export interface Protocol {
+  webcamEngine?: 'v2' | 'legacy'
   demo?: boolean
   deadline?: number
   inhale?: number

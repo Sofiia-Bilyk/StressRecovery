@@ -8,6 +8,7 @@ const text = z.string(),
   n = z.number()
 const named = z.object({ id, name: text })
 const protocol = z.object({
+  webcamEngine: z.enum(['v2','legacy']).optional(),
   version: z.literal(1),
   participantCode: text,
   order: z.enum(['Fixed', 'Counterbalanced', 'Randomized']),

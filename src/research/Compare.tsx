@@ -54,7 +54,7 @@ async function observations(study: Study, sessions: Session[]) {
         if (valid.length)
           rows.push({
             ...base,
-            measure: [signal.type, c.name, c.unit, signal.method].join(' · '),
+            measure: [signal.type, c.name, c.unit, signal.method==='webcam-rppg'?signal.deviceName??signal.method:signal.method].join(' · '),
             value: mean(valid),
           })
       }

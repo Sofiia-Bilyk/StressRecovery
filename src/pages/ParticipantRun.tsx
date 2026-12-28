@@ -19,7 +19,8 @@ export default function ParticipantRun({study, close, saved}: Props) {
   const {protocol} = study
   const debrief = protocol.phases.find(item=>item.kind==='debrief')
   const video = useRef<HTMLVideoElement>(null)
-  const camera = useCamera(video)
+  const legacy=protocol.webcamEngine==='legacy'
+  const camera = useCamera(video,legacy)
   const pico = usePico()
   const resumedAt = useRef(0)
   const [enabled,setEnabled]=useState(false)
@@ -84,7 +85,10 @@ export default function ParticipantRun({study, close, saved}: Props) {
       setEnabled(true)
       camera.start(run.current, () => pauseTime.current ? null : performance.now()-origin.current)
       run.current.session.events.push({id:crypto.randomUUID(), type:'camera-consent',timestampMs:0,description:'Optional webcam enabled after calibration'})
-    } else camera.stop()
+    } else {
+      camera.stop()
+      if(pico.state==='live')run.current.session.notes='Pico GSR enabled. Camera skipped.'
+    }
     setView(run.current.view(0))
     setStatus('running')
   }
@@ -163,14 +167,24 @@ export default function ParticipantRun({study, close, saved}: Props) {
         <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light. You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
         <div className={camera.active ? 'relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-xl' : 'hidden'}>
           <video ref={video} muted playsInline className="h-full w-full object-fill"/>
+          {!!camera.polys.length && <svg aria-hidden="true" className="absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none">
+            {camera.polys.map((poly,i)=><polygon key={i} points={poly.map(p=>p.join(',')).join(' ')} fill="none" stroke="#5eead4" strokeWidth=".004"/>)}
+          </svg>}
           {camera.boxes.map(([x,y,w,h],i)=><span key={i} className="absolute border-2 border-teal-300"
             style={{left:x/3.2+'%',top:y/2.4+'%',width:w/3.2+'%',height:h/2.4+'%'}}/>)}
         </div>
+        {!legacy && !camera.active && <details className="text-sm">
+          <summary>Optional local model comparison</summary>
+          <p>Select compatible EfficientPhys.onnx or TSCAN.onnx files before enabling the camera. Model agreement is diagnostic only. Files stay in this tab.</p>
+          <input aria-label="Local ONNX models" type="file" multiple accept=".onnx" onChange={e=>camera.setFiles(Array.from(e.target.files??[]))}/>
+          {camera.files.some(f=>!['EfficientPhys.onnx','TSCAN.onnx'].includes(f.name)) && <p role="alert">Unrecognized filenames will be ignored.</p>}
+        </details>}
         {camera.devices.length>0 && <select aria-label="Camera" value={camera.selected} onChange={e=>camera.open(e.target.value)}>
           {camera.devices.map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera '+(i+1)}</option>)}
         </select>}
         {camera.active&&<>
           <progress className="w-full accent-primary" aria-label="Calibration time" max={15} value={camera.ready?15:15-camera.remaining}/>
+          {!legacy && <p className="text-sm text-muted">PulseLab V2 · {Math.floor(camera.progress*100)}% of initial pulse window collected</p>}
           <p className={'font-semibold '+({'Good':'text-green-800','Moderate':'text-yellow-800','Weak':'text-orange-800'}[camera.quality]??'text-red-800')}>
             {camera.quality}{!camera.ready && camera.remaining>0 && ' · Start available in '+camera.remaining+'s'}
           </p>
@@ -213,7 +227,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           <progress className="w-full accent-primary" max={view.count} value={view.position+1}/>
           <div className="measurement text-muted">Phase {view.position+1} of {view.count} · {view.remaining}s remaining</div>
           <h1 aria-live="polite" className="text-3xl font-semibold">{p.name}</h1>
-          {enabled && <p className="text-muted">{camera.active ? 'Webcam enabled · Estimates may have gaps' : 'Webcam disconnected · Continuing without video'}</p>}
+          {enabled && <p className="text-muted">{camera.active ? legacy?'Webcam enabled · Estimates may have gaps':camera.message : 'Webcam disconnected · Continuing without video'}</p>}
           <progress className="w-full accent-primary" aria-label="Phase progress" max={p.seconds} value={view.elapsed/1000}/>
           {p.kind !== 'questionnaire' && <p className="whitespace-pre-wrap text-lg">{p.instructions}</p>}
           {p.kind === 'arithmetic' && view.task && <form key={view.trialStart} className="space-y-4" onSubmit={e => {

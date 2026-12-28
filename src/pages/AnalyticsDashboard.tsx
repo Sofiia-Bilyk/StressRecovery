@@ -265,7 +265,7 @@ function SessionOverview({
   const webcam=signals.find(s=>s.method==='webcam-rppg' && s.type==='HR')
   const wave=signals.find(s=>s.method==='webcam-rppg' && s.type==='BVP')
   if (recoveryOnly) return <>
-    {webcam && <WebcamQuality hr={webcam} wave={wave}/>}
+    {webcam && <WebcamQuality hr={webcam} wave={wave} signals={signals}/>}
     <LabResults signals={signals} session={session}/>
     <RecoveryWorkspace signals={signals} session={session} />
   </>
@@ -289,7 +289,7 @@ function SessionOverview({
       />
       <Export session={session} signals={records}/>
       <LabResults signals={signals} session={session}/>
-      {webcam && <WebcamQuality hr={webcam} wave={wave}/>}
+      {webcam && <WebcamQuality hr={webcam} wave={wave} signals={signals}/>}
       {chartSignals.length > 0 && chartPhases.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
           <label className="flex cursor-pointer items-center gap-2">
