@@ -163,7 +163,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
         } catch { fail() }
       }
       callback=element.requestVideoFrameCallback(frame)
-    } catch { fail() }
+      return true
+    } catch { fail();return false }
   }
   function start(run:ReturnType<typeof begin>, elapsed:()=>number|null) {
     clock.current=elapsed

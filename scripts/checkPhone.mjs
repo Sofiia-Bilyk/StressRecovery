@@ -66,11 +66,19 @@ try{
   expect(new URL(url).origin).toBe(new URL(page.url()).origin)
   await phone.goto(url)
   const tap=name=>phone.getByRole('button',{name,exact:true}).tap()
-  await tap('Pair with laptop')
+  if(process.env.CAMERA_FIRST){
+    expect(await phone.evaluate(()=>window.opens)).toBe(0)
+    await tap('Allow camera and pair')
+    await phone.getByText(/Paired · calibrating/).waitFor({timeout:25000})
+    expect(await phone.evaluate(()=>window.opens)).toBe(1)
+  }else{
+    await tap('Pair with laptop')
+    await phone.getByText(/Paired · set up/).waitFor()
+    expect(await phone.evaluate(()=>window.opens)).toBe(0)
+    await tap('I agree · Enable phone camera')
+  }
   expect(phone.url()).not.toContain('#phone=')
-  await phone.getByText(/Paired · set up/).waitFor()
-  expect(await phone.evaluate(()=>window.opens)).toBe(0)
-  await tap('I agree · Enable phone camera')
+  await expect(image).toBeHidden()
   await expect(phone.getByText(/Signal detected/)).toBeVisible({timeout:35000})
   await click('Start with phone')
   await phone.getByText(/Recording · follow/).waitFor()
@@ -105,6 +113,14 @@ try{
     expect(usable.every(r=>+r[0]>=10000&&Math.abs(+r[1]-72)<3&&+r[2]>=55)).toBe(true)
     expect(errors).toEqual([])
     console.log('Phone QR, consent, WebRTC, calibration, pause, session, reload, CSV passed',usable.length,'accepted of',rows.length)
+  }
+  if(!process.env.PUBLIC_SIGNAL){
+    await phone.goto('about:blank')
+    await phone.goto(url)
+    await tap('Allow camera and pair')
+    await expect(phone.getByRole('alert')).toContainText('no longer waiting',{timeout:20000})
+    expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
+    console.log('Used QR rejected and phone camera released')
   }
 }finally{
   await browser.close()

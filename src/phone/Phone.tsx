@@ -13,18 +13,21 @@ export default function Phone({token}:{token:string}){
   const paused=useRef(false)
   const started=useRef(false)
   const valid=/^[a-f0-9-]{36}\.[A-Za-z0-9+/]{43}$/.test(token)
-  function finish(){
+  const [error,setError]=useState('')
+  const paired=useRef(false)
+  function finish(reason=''){
     if(stopped.current)return
     stopped.current=true
     session.current?.close()
     camera.stop()
+    setError(reason)
     setStage('done')
   }
   function connect(){
     if(session.current||stopped.current)return
     setStage('pairing')
     try{
-      session.current=link(token,false,()=>setStage('setup'),data=>{
+      session.current=link(token,false,()=>{paired.current=true;setStage('setup')},data=>{
         const parsed=fromLaptop.safeParse(data)
         if(!parsed.success||stopped.current)return
         const msg=parsed.data
@@ -44,8 +47,14 @@ export default function Phone({token}:{token:string}){
           camera.pause(false)
           setStage('running')
         }
-      },finish)
-    }catch{finish()}
+      },reason=>finish(!paired.current||!started.current?reason:''))
+    }catch{finish('Pairing unavailable. Open a fresh link directly in Safari or Chrome.')}
+  }
+  async function cameraFirst(){
+    setOpening(true)
+    const ok=await camera.open()
+    setOpening(false)
+    if(ok&&!stopped.current)connect()
   }
   const endOnLoss=useEffectEvent(()=>finish())
   useEffect(()=>{
@@ -57,7 +66,7 @@ export default function Phone({token}:{token:string}){
     }).catch(()=>{})
     return ()=>{released=true;void lock?.release()}
   },[stage])
-  const hide=useEffectEvent(()=>{if(document.hidden&&session.current)finish()})
+  const hide=useEffectEvent(()=>{if(document.hidden&&(session.current||camera.active))finish('The phone page was hidden. Keep this page open while pairing and recording.')})
   useEffect(()=>{
     const onHide=()=>hide()
     document.addEventListener('visibilitychange',onHide)
@@ -74,17 +83,24 @@ export default function Phone({token}:{token:string}){
     <p className="font-semibold text-primary">BaseLine · Virtual Lab</p>
     <h1 className="text-2xl font-semibold">Phone camera</h1>
     {!valid?<p role="alert">Invalid link. Scan a fresh code from your laptop.</p>:
-      stage==='done'?<p role="status">Connection ended. Camera off. Return to the laptop.</p>:<>
-      {stage==='invite'&&<>
-        <p>Only join a session you recognize. PeerJS helps connect the devices. Your phone processes video locally and shares pulse measurements, signal quality and timing with the paired laptop. No video or audio is sent.</p>
-        <button className="primary" onClick={connect}>Pair with laptop</button>
-      </>}
-      {stage==='pairing'&&<p>Connecting… Keep both devices on the same Wi-Fi.</p>}
-      {(stage==='setup'||stage==='running'||stage==='paused')&&<>
-        <p className="font-semibold" role="status">{stage==='running'?'Recording · follow the laptop':stage==='paused'?'Paused by laptop':'Paired · set up your camera'}</p>
+      stage==='done'?(error?<div className="space-y-3">
+        <p role="alert" className="font-medium text-red-800">{error}</p>
+        <p>Camera off. On the laptop select New QR code. Scan it, open the link in Safari or Chrome and choose Allow camera and pair. Use the same private Wi-Fi.</p>
+      </div>:<p role="status">Connection ended. Camera off. Return to the laptop.</p>):<>
         <div className={camera.active&&stage!=='paused'?'relative overflow-hidden rounded-xl':'hidden'}>
           <video ref={video} muted playsInline className="mx-auto max-h-[45dvh] w-full object-contain" style={{transform:'scaleX(-1)'}}/>
         </div>
+      {stage==='invite'&&<>
+        <p>Only join a session you recognize. PeerJS helps connect the devices. Your phone processes video locally and shares pulse measurements, signal quality and timing with the paired laptop. No video or audio is sent.</p>
+        <p>On iPhone, enabling the front camera first may help the browser find the laptop. The camera stays local and stops if pairing fails.</p>
+        <div><button className="primary" disabled={opening} onClick={cameraFirst}>Allow camera and pair</button></div>
+        {camera.message&&<p role="status">{camera.message}</p>}
+        <button disabled={opening} onClick={connect}>Pair with laptop</button>
+        <p>Use this option to pair before granting camera access.</p>
+      </>}
+      {stage==='pairing'&&<p>Connecting… Keep both devices on the same Wi-Fi.</p>}
+      {(stage==='setup'||stage==='running'||stage==='paused')&&<>
+        <p className="font-semibold" role="status">{stage==='running'?'Recording · follow the laptop':stage==='paused'?'Paused by laptop':camera.active?'Paired · calibrating camera':'Paired · set up your camera'}</p>
         {stage!=='paused'&&<p>{camera.message}</p>}
         {stage==='setup'&&(!camera.active?
           <button className="primary" disabled={opening} onClick={async()=>{
@@ -95,7 +111,7 @@ export default function Phone({token}:{token:string}){
           <p>{camera.quality} · {camera.ready||!camera.remaining?'Start the session on the laptop.':'Hold still · '+camera.remaining+'s remaining'}</p>)}
         <p>Prop up the phone facing you in steady light. Keep this page visible and the screen awake. Switching apps ends the connection.</p>
       </>}
-      {stage!=='invite'&&<button onClick={finish}>Disconnect phone</button>}
+      {stage!=='invite'&&<button onClick={()=>finish()}>Disconnect phone</button>}
     </>}
   </main>
 }

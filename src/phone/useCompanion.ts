@@ -17,13 +17,17 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
     clearInterval(timer)
     channel?.close()
   }
-  function failed(){
+  function failed(reason='Phone clock synchronization failed.'){
     if(ended)return
     shutdown()
-    update(recorder?'Phone disconnected · continuing with missing camera data.':'Pairing ended. Check Wi-Fi and generate a new code.',false,'')
+    update(recorder?'Phone disconnected · continuing with missing camera data.':reason+' Generate a new QR code and try Allow camera and pair.',false,'')
   }
   function receive(data:unknown){
     if(ended)return
+    if(data==='connecting'){
+      update('Phone detected · establishing a private connection…',false,'')
+      return
+    }
     if(data==='paired'){
       update('Phone paired · enable its camera to continue.',false,'')
       lastSync=performance.now()
@@ -65,7 +69,7 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
       const token=invitation()
       const qr=await QR.toDataURL(location.origin+location.pathname+'#phone='+token,{width:320,margin:4})
       if(!ended)channel=link(token,true,()=>{if(!ended)update('Scan with your phone within two minutes.',false,qr)},receive,failed)
-    }catch{failed()}
+    }catch{failed('Cannot create a pairing link. Open BaseLine over HTTPS.')}
   }
   function resume(){
     paused=false
