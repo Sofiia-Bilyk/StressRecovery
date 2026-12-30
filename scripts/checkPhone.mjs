@@ -37,6 +37,26 @@ try{
     })
   }
   if(fingertip)await phone.addInitScript(()=>{
+    // Deliver the synthetic optical signal on its own 30 Hz clock. A headless
+    // video compositor may skip renders even while the synthetic track is live.
+    const requestFrame=HTMLVideoElement.prototype.requestVideoFrameCallback
+    const cancelFrame=HTMLVideoElement.prototype.cancelVideoFrameCallback
+    let cursor=0
+    HTMLVideoElement.prototype.requestVideoFrameCallback=function(callback){
+      if(!window.requestedRear)return requestFrame.call(this,callback)
+      const now=performance.now()
+      if(now-cursor>1000)cursor=now
+      cursor+=1000/30
+      const captureTime=cursor
+      return setTimeout(()=>{
+        window.syntheticCapture=captureTime
+        callback(performance.now(),{captureTime})
+      },Math.max(0,captureTime-now))
+    }
+    HTMLVideoElement.prototype.cancelVideoFrameCallback=function(id){
+      if(window.requestedRear)clearTimeout(id)
+      else cancelFrame.call(this,id)
+    }
     const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia=async options=>{
       if(options.video?.facingMode?.exact!=='environment')return request(options)
@@ -53,7 +73,7 @@ try{
     const draw=CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage=function(...args){
       if(this.canvas.width!==16||this.canvas.height!==16)return draw.apply(this,args)
-      const pulse=Math.sin(2*Math.PI*1.2*performance.now()/1000)
+      const pulse=Math.sin(2*Math.PI*1.2*window.syntheticCapture/1000)
       this.fillStyle=window.light?'rgb(255,'+Math.round(76+2*pulse)+',45)':'black'
       this.fillRect(0,0,16,16)
     }

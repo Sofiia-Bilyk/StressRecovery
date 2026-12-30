@@ -43,7 +43,10 @@ export class FingertipPulse {
     if (t < this.next) return
     this.next = Math.floor(t)+1
     const first = this.frames[0].t
-    if (t-first < windowSeconds) return
+    if (t-first < windowSeconds) {
+      this.message = collect+' · '+Math.floor(t-first)+' of '+windowSeconds+' s'
+      return
+    }
     const grid = Array.from({length:windowSeconds*rate+1}, (_,i)=>t-windowSeconds+i/rate)
     const times = this.frames.map(f=>f.t)
     const candidates = [1,0].flatMap(channel=>{
