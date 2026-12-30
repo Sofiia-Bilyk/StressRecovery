@@ -14,6 +14,7 @@ if(!process.env.PUBLIC_SIGNAL){
 const server=await createServer({server:{host:'127.0.0.1',port:5196}})
 await server.listen()
 const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
+const diagnostics=[]
 try{
   const page=await browser.newPage()
   const errors=[]
@@ -23,6 +24,7 @@ try{
   phone.setDefaultTimeout(15000)
   phone.on('pageerror',e=>errors.push(e.message))
   for(const p of [phone,page]){
+    diagnostics.push(async()=>console.log('Session status:',await p.getByRole('status').allTextContents(), 'alerts:',await p.getByRole('alert').allTextContents()))
     p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,160))})
     await p.addInitScript(()=>{
       const open=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
@@ -157,7 +159,11 @@ try{
     expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
     console.log('Used QR rejected and phone camera released')
   }
-}catch(error){process.exitCode=1;throw error}finally{
+}catch(error){
+  process.exitCode=1
+  for(const report of diagnostics)await report()
+  throw error
+}finally{
   await browser.close()
   await server.close()
   signal?.close()
