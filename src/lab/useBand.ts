@@ -82,7 +82,7 @@ export function useBand(){
             setState(snapshot.demo?'demo':'live')
             setMessage(snapshot.demo?'Synthetic preview only. Disconnect before connecting a real band.':'Neural Band connected')
           }
-        }else if(now-last>(received?2000:100000))throw Error('No recent EMG samples. Check the reader.')
+        }else if(now-last>(received?2000:150000))throw Error('No recent EMG samples. Check the reader.')
         await new Promise(resolve=>setTimeout(resolve,100))
       }
     }catch(error){

@@ -71,8 +71,10 @@ class Session:
             self.error = asyncio.run(watch()) or "Band stream ended."
         except asyncio.CancelledError:
             pass
-        except Exception:
-            self.error = "Reader failed. Check the band, radio setup and reader installation."
+        except Exception as exc:
+            # Reader errors are written for people; pass them on instead of hiding them.
+            text = str(exc).split(" (operation=")[0].strip()
+            self.error = text if text and "http" not in text else "Reader failed. Check the band, radio setup and reader installation."
         finally:
             self.feed.end()
 
