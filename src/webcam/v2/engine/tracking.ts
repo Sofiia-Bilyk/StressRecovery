@@ -21,16 +21,23 @@ export class Tracker {
   faces: P[][] = [];
   stamp = -1;
   motion = 0;
+  // Sample at up to 1280 px for less sensor noise per patch. Fall back to
+  // 640 px if a slower computer cannot keep up with the frame rate.
+  limit = 1280;
+  cost = 0;
   sample(
     video: HTMLVideoElement,
     model: FaceLandmarker,
     t: number,
   ): { frame: Frame; overlay: Overlay } {
-    const w = Math.min(640, video.videoWidth),
+    const started = performance.now();
+    const w = Math.min(this.limit, video.videoWidth),
       h = Math.round((w * video.videoHeight) / video.videoWidth);
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+      // Patch positions are in canvas pixels.
+      this.patches = undefined;
     }
     const ctx = this.ctx;
     ctx.drawImage(video, 0, 0, w, h);
@@ -61,6 +68,7 @@ export class Tracker {
       if (this.faces.length > 1) frame.recoverable = false;
       this.patches = undefined;
       this.motion = 0;
+      this.measure(started);
       return { frame, overlay };
     }
     const p = this.faces[0];
@@ -151,6 +159,14 @@ export class Tracker {
         frame.reason === illumination.reason)
     )
       frame.recoverable = true;
+    this.measure(started);
     return { frame, overlay };
+  }
+  private measure(started: number) {
+    this.cost += 0.05 * (performance.now() - started - this.cost);
+    if (this.cost > 22 && this.limit > 640) {
+      this.limit = 640;
+      this.cost = 0;
+    }
   }
 }

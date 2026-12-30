@@ -5,6 +5,7 @@ import {v2Recorder,type Reading} from './v2/record'
 import type {pipeline} from './v2/pipeline'
 import {recorder} from './record'
 import {preferences} from '../research/preferences'
+import {lockWhenSettled} from './cameraControl'
 
 export function attachCameraStream(element: HTMLVideoElement, stream: MediaStream|null) {
   element.srcObject=stream
@@ -49,7 +50,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
     setReady(false)
     setBoxes([])
     setMessage('Waiting for camera and local face model…')
-    let closed=false, callback=0, watchdog=0
+    let closed=false, callback=0, watchdog=0, unlock=()=>{}
     const element=video.current!
     let stream: MediaStream|undefined
     let face: {close:()=>void}|undefined
@@ -59,6 +60,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
       v2.current?.stop()
       v2.current=null
       window.clearInterval(watchdog)
+      unlock()
       if (callback) element.cancelVideoFrameCallback(callback)
       stream?.getTracks().forEach(track=>track.stop())
       attachCameraStream(element,null)
@@ -76,7 +78,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
     }
     try {
       const media=await navigator.mediaDevices.getUserMedia({
-        audio:false, video:{width:{ideal:640},height:{ideal:480},frameRate:{ideal:preferences().fps},
+        // More pixels per skin patch lowers sensor noise in the colour averages.
+        audio:false, video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:preferences().fps},
           ...(id?{deviceId:{exact:id}}:{facingMode:'user'})},
       })
       if (closed) { media.getTracks().forEach(t=>t.stop()); return }
@@ -106,6 +109,13 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
           (r,now)=>remote.current?remote.current(r):recording.current?.write(r,now*1000),fail)
       }
       const deadline=lastUpdate+15000
+      // Fix exposure, white balance and focus once they settle. The small step
+      // this causes is discarded with the calibration buffer.
+      unlock=lockWhenSettled(track,2500,()=>{
+        if(closed || clock.current)return
+        v2.current?.clear()
+        calibration.reset('Camera settings fixed')
+      })
       setActive(true)
       watchdog=window.setInterval(()=>{
         if (closed || clock.current?.()===null) return

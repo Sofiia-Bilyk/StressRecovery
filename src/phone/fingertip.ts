@@ -13,13 +13,14 @@ const inRange = (v:number)=>v>=8 && v<=248
 
 // A nearby LED can saturate just one side of the image. Keep spatial
 // averages separate so a usable part of the lens can still contribute.
-export function lensRegions(pixels:Uint8ClampedArray):Color[] {
+export function lensRegions(pixels:Uint8ClampedArray,size=16):Color[] {
   const regions:Color[]=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]
-  for(let y=0;y<16;y++){
-    for(let x=0;x<16;x++){
-      const rgb=regions[(y>=8?2:0)+(x>=8?1:0)]
-      const index=4*(y*16+x)
-      for(let c=0;c<3;c++)rgb[c]+=pixels[index+c]/64
+  const half=size/2,count=half*half
+  for(let y=0;y<size;y++){
+    for(let x=0;x<size;x++){
+      const rgb=regions[(y>=half?2:0)+(x>=half?1:0)]
+      const index=4*(y*size+x)
+      for(let c=0;c<3;c++)rgb[c]+=pixels[index+c]/count
     }
   }
   return regions

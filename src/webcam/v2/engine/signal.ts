@@ -250,7 +250,7 @@ function patchSeries(
 }
 export function estimatePulse(
   raw: number[],
-  opts = defaults,
+  opts: Options = defaults,
   noise: number[][] = [],
   neural = false,
 ) {
@@ -323,6 +323,73 @@ export function estimatePulse(
     ac,
     prominence,
     amplitude,
+  };
+}
+// Fused acceptance thresholds, chosen on scripts/benchmarkPulse.mjs.
+export const fusion = {
+  snr: -3,
+  strongSnr: -1,
+  support: 0.5,
+  band: 6,
+  sqi: 40,
+};
+// Spectral fusion. Each candidate adds its normalized spectrum, weighted by
+// how concentrated it is, so a noisy region fades out instead of vetoing the
+// window. Motion, lighting and amplitude artifacts contribute nothing. A soft
+// prior around the previous accepted rate breaks ties between similar peaks;
+// it never supplies a value on its own.
+export function fuse(
+  list: ReturnType<typeof candidate>[],
+  opts: Options,
+  previous?: number,
+) {
+  const usable = list.filter(
+    (c) =>
+      c.spec.length &&
+      c.reason !== "Amplitude out of range" &&
+      c.reason !== "Periodic motion or lighting",
+  );
+  const weights = usable.map((c) => Math.max(0, c.concentration - 0.2) ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (!usable.length || total <= 0) return;
+  const size = usable[0].spec.length;
+  const fused = Array(size).fill(0);
+  usable.forEach((c, k) => {
+    const sum = c.spec.reduce((a, b) => a + b, 0) || 1;
+    for (let i = 0; i < size; i++) fused[i] += (weights[k] * c.spec[i]) / sum;
+  });
+  for (let i = 0; i < size; i++) fused[i] /= total;
+  const scored = fused.map((v, i) =>
+    previous == null
+      ? v
+      : v *
+        (0.25 +
+          0.75 * Math.exp(-((opts.low + i - previous) ** 2) / (2 * 12 ** 2))),
+  );
+  const idx = maxIndex(scored);
+  const left = fused[idx - 1] ?? fused[idx],
+    right = fused[idx + 1] ?? fused[idx],
+    curve = left - 2 * fused[idx] + right;
+  const offset =
+    curve < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (left - right)) / curve)) : 0;
+  const bpm = opts.low + idx + offset;
+  const inBand = fused
+    .filter((_, i) => Math.abs(opts.low + i - bpm) <= fusion.band)
+    .reduce((a, b) => a + b, 0);
+  const snr = 10 * Math.log10((inBand + 1e-10) / (1 - inBand + 1e-10));
+  const near = usable.filter((c) => Math.abs(c.bpm - bpm) <= fusion.band);
+  const support =
+    usable.reduce(
+      (s, c, k) => s + (Math.abs(c.bpm - bpm) <= fusion.band ? weights[k] : 0),
+      0,
+    ) / total;
+  return {
+    bpm,
+    snr,
+    support,
+    group: near.length ? near : usable,
+    regions: new Set(near.map((c) => c.roi)).size,
+    methods: new Set(near.map((c) => c.mode)).size,
   };
 }
 function analyzeSection(frames: Frame[], opts: Options, previous?: number) {
@@ -449,6 +516,8 @@ function analyzeSection(frames: Frame[], opts: Options, previous?: number) {
       timing,
       opts.mode,
       previous,
+      false,
+      opts,
     ),
     comparisons: base.comparisons,
   };
@@ -469,6 +538,7 @@ function combine(
   mode: string,
   previous?: number,
   summary = false,
+  opts?: Options,
 ) {
   const { time: end, missing } = base;
   const fail = (reason: string) => ({
@@ -483,6 +553,11 @@ function combine(
     start: end,
   });
   const auto = mode === "Fusion";
+  if (auto && !summary) {
+    const fused = fuse(list, opts ?? defaults, previous);
+    if (fused)
+      return fusedResult(fused, list, base, frames, grid, motion, light, timing);
+  }
   const eligible = list.filter((c) => auto || mode === c.mode);
   const ok = eligible.filter((c) => !c.reason);
   const weight = (xs: typeof list) => xs.reduce((s, c) => s + c.score ** 2, 0);
@@ -562,6 +637,73 @@ function combine(
     reason,
     sqi,
     hr: reason ? null : hr,
+    trace,
+    list,
+    selected: best.mode,
+    selectedRoi: best.roi,
+    factors,
+    start: grid[15] + trim / rate,
+  };
+}
+// Build the usual result shape from a fused spectrum. Supporting candidates
+// form the exported trace even if one of them failed its own stricter checks.
+function fusedResult(
+  fused: NonNullable<ReturnType<typeof fuse>>,
+  list: ReturnType<typeof candidate>[],
+  base: { fps: number; missing: number; time: number; patchWeights: number[][] },
+  frames: Frame[],
+  grid: number[],
+  motion: number,
+  light: number[],
+  timing: number,
+) {
+  const { group, bpm, snr, support, regions } = fused;
+  const factors: Factors = {
+    // About 0.55 at the acceptance threshold and 1 at 4 dB above it.
+    spectrum: clamp(0.55 + (snr - fusion.snr) / 9),
+    agreement: 0.7 + 0.3 * support,
+    timing,
+    coverage: 1 - base.missing,
+    motion: clamp(1 - motion * 4),
+    lighting: clamp(1 - (sd(light) / mean(light)) * 3),
+  };
+  const sqi = Math.round(Object.values(factors).reduce((s, v) => s * v, 100));
+  const reason =
+    snr < fusion.snr
+      ? "Weak pulse signal"
+      : support < fusion.support
+        ? "Competing pulse rates"
+        : regions < 2 || (regions < 3 && snr < fusion.strongSnr)
+          ? "Regions disagree"
+          : // Motion, lighting changes or missing frames can still mimic a pulse.
+            sqi < fusion.sqi
+            ? "Weak pulse signal"
+            : "";
+  const best = group.slice().sort((a, b) => b.score - a.score)[0];
+  const w = (c: (typeof list)[number]) => Math.max(0.05, c.concentration) ** 2;
+  const waves = group.map((c) => {
+    const sign = corr(c.filtered, best.filtered) < 0 ? -1 : 1;
+    return norm(c.filtered).map((x) => x * sign * w(c));
+  });
+  const totalWeight = group.reduce((s, c) => s + w(c), 0);
+  const lastBreak = frames.findLastIndex(
+    (f, i) =>
+      f.reason ||
+      (i > 0 && f.t - frames[i - 1].t > 0.1) ||
+      group.some((c) => !f.z[c.roi]),
+  );
+  const trim =
+    lastBreak < 0 ? 0 : Math.ceil((frames[lastBreak].t - frames[0].t) * rate);
+  const trace = reason
+    ? []
+    : best.filtered
+        .map((_, i) => waves.reduce((s, a) => s + a[i], 0) / totalWeight)
+        .slice(trim);
+  return {
+    ...base,
+    reason,
+    sqi,
+    hr: reason ? null : Math.round(bpm * 10) / 10,
     trace,
     list,
     selected: best.mode,

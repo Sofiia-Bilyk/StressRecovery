@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type RefObject} from 'react'
 import {attachCameraStream} from '../webcam/useCamera'
 import {FingertipPulse,lensRegions} from './fingertip'
+import {lockWhenSettled} from '../webcam/cameraControl'
 import type {Observation} from '../webcam/v2/record'
 
 const initial = {active:false,ready:false,quality:'No signal',remaining:15,message:'',lightOff:false}
@@ -63,10 +64,20 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
       try{await torch(true)}catch{fail(unsupported);return false}
       if(closed)return false
       // Sample the center and surrounding regions. Frames stay on the phone.
+      // A 64 px grid with high-quality scaling averages far more sensor pixels
+      // than a 16 px nearest-neighbour thumbnail, which lowers noise.
+      const size=64
       const canvas=document.createElement('canvas')
-      canvas.width=canvas.height=16
+      canvas.width=canvas.height=size
       const ctx=canvas.getContext('2d',{willReadFrequently:true})
       if(!ctx)throw Error('Canvas unavailable')
+      ctx.imageSmoothingEnabled=true
+      ctx.imageSmoothingQuality='high'
+      // With the torch on, fix exposure and white balance once they settle so
+      // the camera stops chasing the pulse it is trying to measure.
+      const unlock=lockWhenSettled(track,2000,()=>{if(!closed)engine.current.clear()})
+      const release=cleanup.current
+      cleanup.current=()=>{unlock();release()}
       const start=performance.now()
       let last=start, changing=Promise.resolve(), adjusting=false, revision=0
       let lightOff=false
@@ -99,10 +110,10 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
           const elapsed=clock.current?clock.current():now-start
           if(!paused && !adjusting && !lightOff && elapsed!=null && element.videoWidth){
             const w=element.videoWidth,h=element.videoHeight
-            ctx!.drawImage(element,w/10,h/10,w*.8,h*.8,0,0,16,16)
-            const pixels=ctx!.getImageData(0,0,16,16).data
+            ctx!.drawImage(element,w/10,h/10,w*.8,h*.8,0,0,size,size)
+            const pixels=ctx!.getImageData(0,0,size,size).data
             const stamp=meta.captureTime??meta.presentationTime??now
-            const reading=engine.current.read((elapsed-Math.max(0,now-stamp))/1000,lensRegions(pixels))
+            const reading=engine.current.read((elapsed-Math.max(0,now-stamp))/1000,lensRegions(pixels,size))
             if(reading)transmitTo.current?.(reading)
           }
           frame=element.requestVideoFrameCallback(sample)

@@ -68,11 +68,14 @@ export function rolling(
   const plan = planWindow(frames);
   // Up to 250 ms allowance for a fractional sample at each window boundary.
   const recent = (s: number) => frames.filter((f) => f.t >= end - s - 0.25);
-  const medium = analyze(recent(18), opts);
+  // The last accepted rate guides peak choice in the fused spectrum only.
+  const prior =
+    tracker.value != null && end - tracker.time <= 4 ? tracker.value : undefined;
+  const medium = analyze(recent(18), opts, prior);
   let shortInput = recent(10);
   let short =
     medium.seconds > 10.25 && !medium.recovery
-      ? analyze(shortInput, opts)
+      ? analyze(shortInput, opts, prior)
       : medium;
   // Isolated rejected frames can leave the short window a few samples shy.
   // Extend by time only, before looking at any candidate rate. The same gap,
@@ -84,9 +87,9 @@ export function rolling(
     short.progress < 1
   ) {
     shortInput = recent(minSeconds / 0.9);
-    short = analyze(shortInput, opts);
+    short = analyze(shortInput, opts, prior);
   }
-  const long = plan.seconds >= 29.9 ? analyze(frames, opts) : undefined;
+  const long = plan.seconds >= 29.9 ? analyze(frames, opts, prior) : undefined;
   const windows = [...new Set([short, medium, long])]
     .filter((r): r is Result => !!r)
     .map((r) => ({

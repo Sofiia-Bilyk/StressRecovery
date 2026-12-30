@@ -11,6 +11,7 @@
     "check:phone": "node scripts/checkPhone.mjs",
     "check:webcam": "node scripts/checkV2.mjs",
     "compare:webcam": "node scripts/compareWebcam.mjs",
+    "benchmark:pulse": "node scripts/benchmarkPulse.mjs",
     "check:lab": "node scripts/checkLab.mjs",
     "check:research": "node scripts/checkResearch.mjs",
     "check:hosted": "node scripts/checkHosted.mjs",
