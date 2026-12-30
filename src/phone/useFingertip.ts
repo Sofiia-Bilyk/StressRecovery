@@ -16,6 +16,8 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
   const suspend = useRef<((paused:boolean)=>void)|null>(null)
   const retryLight=useRef<(()=>void)|null>(null)
   const engine = useRef(new FingertipPulse())
+  // performance.now() at which the calibration clock started.
+  const origin = useRef(0)
   const stop = useCallback(()=>{
     cleanup.current()
     clock.current=null
@@ -79,6 +81,7 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
       const release=cleanup.current
       cleanup.current=()=>{unlock();release()}
       const start=performance.now()
+      origin.current=start
       let last=start, changing=Promise.resolve(), adjusting=false, revision=0
       let lightOff=false
       function changeLight(on:boolean){
@@ -146,7 +149,10 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
     }
   }
   function transmit(elapsed:()=>number|null,send:(r:Observation)=>void){
-    engine.current.clear()
+    // Keep the calibration window, moved onto the session clock.
+    const now=elapsed()
+    if(now==null)engine.current.clear()
+    else engine.current.shift((now-(performance.now()-origin.current))/1000)
     clock.current=elapsed
     transmitTo.current=send
   }

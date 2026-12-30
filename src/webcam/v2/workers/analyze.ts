@@ -6,8 +6,13 @@ const tracker = new RateTracker();
 self.onmessage = ({
   data,
 }: {
-  data: { frames: Frame[]; options: Options; epoch:number; clear?: boolean };
+  data: { frames: Frame[]; options: Options; epoch:number; clear?: boolean; shift?: number };
 }) => {
+  if (data.shift != null) {
+    tracker.shift(data.shift);
+    points.forEach((p) => (p.t += data.shift!));
+    return;
+  }
   if (data.clear) {
     points = [];
     tracker.reset();

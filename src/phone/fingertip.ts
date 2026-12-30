@@ -40,6 +40,13 @@ export class FingertipPulse {
     this.message = collect
   }
 
+  /** Move buffered frames onto a new clock (calibration to session time). */
+  shift(offset:number) {
+    if(!Number.isFinite(offset))return this.clear()
+    for(const f of this.frames)f.t+=offset
+    this.next+=offset
+  }
+
   read(t:number, regions:Color[]):Observation | undefined {
     if (!Number.isFinite(t) || t < 0) return
     const previous = this.frames.at(-1)

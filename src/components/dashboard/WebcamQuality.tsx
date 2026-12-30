@@ -37,7 +37,7 @@ export default function WebcamQuality({hr,wave,signals}: {hr: Signal,wave?:Signa
   return <section className="my-6 space-y-3 rounded-panel border border-border p-5 text-sm">
     <h2 className="font-semibold">{finger?'Fingertip pulse':'Webcam estimates'} · Experimental</h2>
     {v2 ? <>
-      <p>{finger?'Phone fingertip':'PulseLab V2'} · {good} of {total} usable HR updates · {hr.channels.find(c=>c.id==='crossPhase')?.values.filter(v=>v===1).length} windows spanning phases excluded</p>
+      <p>{finger?'Phone fingertip':'PulseLab V2'} · {good} of {total} usable HR updates · {hr.channels.find(c=>c.id==='crossPhase')?.values.filter(v=>v===1).length} updates from windows spanning phases, flagged in crossPhase</p>
       {finger?<p>Heart rate uses the preceding 10 seconds of continuous fingertip contact. Weak signals and windows crossing a phase boundary leave gaps.</p>:<p>Analysis uses accepted rates before Kalman smoothing. Times mark the last input frame. Allow at least 10 seconds after a phase change before interpreting HR. Short phases can have no usable HR. The tracked rate and SQI are diagnostics. SQI is a signal score, not a probability of accuracy.</p>}
       <details>
         <summary className="cursor-pointer">{finger?'Timing and signal quality':'Timing, pulse variability and respiratory estimates'}</summary>

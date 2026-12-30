@@ -29,6 +29,8 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
   const [quality,setQuality]=useState('No signal')
   const [boxes,setBoxes]=useState<number[][]>([])
   const [active,setActive]=useState(false)
+  // performance.now() at which the calibration clock started.
+  const origin=useRef(0)
   const stop=useCallback(()=>{
     const elapsed=clock.current?.()
     if(elapsed!=null)recording.current?.finish(elapsed)
@@ -105,6 +107,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
         if(closed)return
         lastUpdate=lastFrame=performance.now()
         const base=lastUpdate
+        origin.current=base
         v2.current=pipeline(files,()=>clock.current?(clock.current()??NaN)/1000:(performance.now()-base)/1000,
           (r,now)=>remote.current?remote.current(r):recording.current?.write(r,now*1000),fail)
       }
@@ -179,16 +182,22 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
   function start(run:ReturnType<typeof begin>, elapsed:()=>number|null) {
     clock.current=elapsed
     if(v2.current){
-      v2.current.clear()
+      // Keep the calibration frames: move them onto the session clock so the
+      // first seconds already have a full analysis window.
+      rebase(elapsed)
       recording.current=v2Recorder(run,v2.current.names)
       setPolys([])
       setMessage('Collecting a fresh pulse window')
     }else if(legacy)capture.current=recorder(run)
   }
+  function rebase(elapsed:()=>number|null){
+    const now=elapsed()
+    v2.current?.rebase(now==null?NaN:(now-(performance.now()-origin.current))/1000)
+  }
   function transmit(elapsed:()=>number|null,send:(r:Reading)=>void){
     clock.current=elapsed
     remote.current=send
-    v2.current?.clear()
+    rebase(elapsed)
     setPolys([])
   }
   function pause(enabled:boolean) {

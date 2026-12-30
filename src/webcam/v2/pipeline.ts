@@ -6,7 +6,7 @@ import {ModelRunner} from './engine/modelRunner'
 import {hybridRate,networks} from './engine/neural'
 import type {Reading} from './record'
 
-const options={...defaults,correction:true}
+const options={...defaults,correction:true,tracking:true}
 
 // All frame and worker times are seconds relative to the active clock.
 export function pipeline(files:File[], clock:()=>number, accept:(r:Reading,now:number)=>void, fail:()=>void){
@@ -30,6 +30,22 @@ export function pipeline(files:File[], clock:()=>number, accept:(r:Reading,now:n
     next=1
     invalid=lastGood=-1
     hint=pending=''
+  }
+  // Move buffered frames onto a new clock, for example from calibration time
+  // to session time, so the session starts with a full window. In-flight
+  // results on the old clock are dropped.
+  function rebase(offset:number){
+    if(!Number.isFinite(offset))return clear()
+    epoch++
+    busy=false
+    for(const f of frames)f.t+=offset
+    next+=offset
+    if(invalid>=0)invalid+=offset
+    if(lastGood>=0)lastGood+=offset
+    since+=offset
+    current=undefined
+    runner.clear()
+    worker.postMessage({shift:offset})
   }
   worker.onerror=fail
   worker.onmessage=({data:r}:{data:Reading})=>{
@@ -87,5 +103,5 @@ export function pipeline(files:File[], clock:()=>number, accept:(r:Reading,now:n
         (files.length?' · Neural check: '+runner.status:''),
       progress:()=>planWindow(frames).progress,polys:overlay.polys}
   }
-  return {read,clear,names:runner.names,stop:()=>{epoch++;worker.terminate();runner.stop();frames.length=0}}
+  return {read,clear,rebase,names:runner.names,stop:()=>{epoch++;worker.terminate();runner.stop();frames.length=0}}
 }

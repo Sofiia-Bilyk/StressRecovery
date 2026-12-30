@@ -136,12 +136,15 @@ export class Tracker {
     const illumination = checkLighting(lights, frame.background);
     frame.light = illumination.light;
     frame.lighting = illumination.lighting;
+    frame.pose = [yaw, dy / width, pitch];
     Object.assign(
       frame,
       assessFace(
         x,
         y,
-        height,
+        // Face size relative to the shorter side, so a portrait phone frame
+        // is judged like a landscape webcam frame.
+        (height * h) / Math.min(w, h),
         yaw,
         dy / width,
         pitch,

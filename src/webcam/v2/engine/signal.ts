@@ -17,12 +17,18 @@ export type Frame = {
   tiles?: (RGB | null)[][];
   offCenter?: boolean;
   scale?: number;
+  // Yaw, roll and pitch as judged by the pose check.
+  pose?: number[];
 };
 export type Options = {
   mode: string;
   low: number;
   high: number;
   correction?: boolean;
+  // Shortest analysis window in seconds. Defaults to 10.
+  minSeconds?: number;
+  // Track the rate across windows with a spectral HMM (Fusion mode only).
+  tracking?: boolean;
 };
 export const defaults = { mode: "Fusion", low: 42, high: 180 };
 type Factors = Record<string, number>;
@@ -332,6 +338,7 @@ export const fusion = {
   support: 0.5,
   band: 6,
   sqi: 40,
+  consensus: true,
 };
 // Spectral fusion. Each candidate adds its normalized spectrum, weighted by
 // how concentrated it is, so a noisy region fades out instead of vetoing the
@@ -353,12 +360,30 @@ export function fuse(
   const total = weights.reduce((a, b) => a + b, 0);
   if (!usable.length || total <= 0) return;
   const size = usable[0].spec.length;
-  const fused = Array(size).fill(0);
+  // One spectrum per region first. A pulse appears on the forehead and both
+  // cheeks; a local artifact such as brow movement or a highlight appears in
+  // one region only. Each region is weighted by its best match with another.
+  const regional = new Map<number, { spec: number[]; weight: number }>();
   usable.forEach((c, k) => {
     const sum = c.spec.reduce((a, b) => a + b, 0) || 1;
-    for (let i = 0; i < size; i++) fused[i] += (weights[k] * c.spec[i]) / sum;
+    const r = regional.get(c.roi) ?? { spec: Array(size).fill(0), weight: 0 };
+    for (let i = 0; i < size; i++) r.spec[i] += (weights[k] * c.spec[i]) / sum;
+    r.weight += weights[k];
+    regional.set(c.roi, r);
   });
-  for (let i = 0; i < size; i++) fused[i] /= total;
+  const cosine = (a: number[], b: number[]) =>
+    a.reduce((s, v, i) => s + v * b[i], 0) /
+    (Math.sqrt(a.reduce((s, v) => s + v * v, 0) * b.reduce((s, v) => s + v * v, 0)) || 1);
+  const fused = Array(size).fill(0);
+  let mass = 0;
+  for (const [roi, r] of regional) {
+    const others = [...regional].filter(([k]) => k !== roi).map(([, o]) => cosine(r.spec, o.spec));
+    const match = others.length ? Math.max(...others) : 1;
+    const weight = fusion.consensus ? 0.15 + 0.85 * match ** 2 : 1;
+    for (let i = 0; i < size; i++) fused[i] += weight * r.spec[i];
+    mass += weight * r.weight;
+  }
+  for (let i = 0; i < size; i++) fused[i] /= mass || total;
   const scored = fused.map((v, i) =>
     previous == null
       ? v
@@ -387,6 +412,8 @@ export function fuse(
     bpm,
     snr,
     support,
+    spectrum: fused,
+    regionSpectra: [...regional].map(([roi, r]) => ({ roi, spec: r.spec, weight: r.weight })),
     group: near.length ? near : usable,
     regions: new Set(near.map((c) => c.roi)).size,
     methods: new Set(near.map((c) => c.mode)).size,
@@ -657,7 +684,7 @@ function fusedResult(
   light: number[],
   timing: number,
 ) {
-  const { group, bpm, snr, support, regions } = fused;
+  const { group, bpm, snr, support, regions, spectrum, regionSpectra } = fused;
   const factors: Factors = {
     // About 0.55 at the acceptance threshold and 1 at 4 dB above it.
     spectrum: clamp(0.55 + (snr - fusion.snr) / 9),
@@ -709,6 +736,9 @@ function fusedResult(
     selected: best.mode,
     selectedRoi: best.roi,
     factors,
+    spectrum,
+    regionSpectra,
+    snr,
     start: grid[15] + trim / rate,
   };
 }
@@ -717,7 +747,7 @@ export function analyze(
   opts: Options = defaults,
   previous?: number,
 ) {
-  const plan = planWindow(input);
+  const plan = planWindow(input, opts.minSeconds);
   const last = input.at(-1);
   const info = {
     progress: plan.progress,

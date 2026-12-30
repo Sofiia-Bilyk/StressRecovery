@@ -63,9 +63,11 @@ export function v2Recorder(run:Run,models:string[],device:'laptop'|'face'|'finge
     const phase=run.session.phases.findLast(p=>p.startTimeMs<=t)
     const mixed=!phase || r.windowStart*1000<phase.startTimeMs
     if(now-t>1400){missing(t);return}
-    const valid=r.hr!==null && r.raw!==null && !r.reason && (r.sqi??0)>=55
-    if(finger)add(hr,t,valid&&!mixed?r.raw:null,r.sqi,t-r.windowStart*1000,Math.max(0,now-t),Number(mixed))
-    else add(hr,t,valid&&!mixed?r.raw:null,r.sqi,valid?r.hr:null,t-r.windowStart*1000,
+    // The engine decides acceptance. Windows that began in the previous phase
+    // (or in calibration) are kept and flagged in the crossPhase column.
+    const valid=r.hr!==null && r.raw!==null && !r.reason
+    if(finger)add(hr,t,valid?r.raw:null,r.sqi,t-r.windowStart*1000,Math.max(0,now-t),Number(mixed))
+    else add(hr,t,valid?r.raw:null,r.sqi,valid?r.hr:null,t-r.windowStart*1000,
       Math.max(0,now-t),valid?r.rmssd:null,valid?r.sdnn:null,valid?r.agreement??null:null,Number(mixed))
     if(breathing)add(breathing,t,valid?r.rr:null,valid?r.regularity:null)
     if(!valid){

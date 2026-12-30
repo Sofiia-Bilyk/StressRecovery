@@ -46,7 +46,11 @@ test('Contact PPG recovers synthetic 90 bpm from green with saturated red and re
   const hr=run.signals[0]
   assert.equal(hr.method,'contact-ppg')
   assert.ok(hr.channels[0].values.at(-1)>0)
-  assert.ok(hr.channels[0].values.slice(11,21).every(v=>v===null))
+  // Windows that began in the previous phase are kept and flagged.
+  const flags=hr.channels.find(c=>c.id==='crossPhase').values
+  assert.ok(hr.channels[0].values.slice(11,21).every(v=>v>0))
+  assert.ok(flags.slice(11,21).every(v=>v===1))
+  assert.equal(flags.at(-1),0)
 })
 
 test('Flat, clipped, conflicting, uncovered and slow input cannot produce accepted rates',()=>{

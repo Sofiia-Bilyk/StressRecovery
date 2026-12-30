@@ -9,6 +9,22 @@ export type Patch = {
 };
 type Point = { x: number; y: number };
 
+// Patch size relative to face width. Larger patches average more skin
+// pixels and so carry less sensor and compression noise per frame.
+// Chosen on real phone recordings (scripts/dumpVideoFrames.mjs): about three
+// times the pixels of the original 0.19 / 0.105 width patches, still clear
+// of eyes, nostrils and hairline.
+export const patchGeometry = {
+  foreheadWidth: 0.33,
+  foreheadHeight: 0.14,
+  // Forehead height limit as a share of the forehead to brow distance.
+  foreheadLimit: 0.48,
+  cheekWidth: 0.2,
+  // Cheek width limit as a share of the distance to the nose.
+  cheekLimit: 0.75,
+  cheekHeight: 0.15,
+  cheekDown: 0.08,
+};
 export function facialPatches(
   p: Point[],
   w: number,
@@ -26,19 +42,23 @@ export function facialPatches(
     [280, 330],
     [50, 101],
   ].map(([a, b], i) => {
-    const down = i === 0 ? 0 : 0.055;
+    const g = patchGeometry;
+    const down = i === 0 ? 0 : g.cheekDown;
     // Offset along the face axis to avoid the lower edges of eyeglasses.
     const x = ((p[a].x + p[b].x) * w) / 2 - dy * down;
     const y = ((p[a].y + p[b].y) * h) / 2 + dx * down;
     const lateral = Math.abs((x - p[1].x * w) * cos + (y - p[1].y * h) * sin);
-    const rx = i === 0 ? 0.19 * width : Math.min(0.105 * width, 0.45 * lateral);
+    const rx =
+      i === 0
+        ? g.foreheadWidth * width
+        : Math.min(g.cheekWidth * width, g.cheekLimit * lateral);
     const ry =
       i === 0
         ? Math.min(
-            0.068 * width,
-            0.38 * Math.hypot((p[a].x - p[b].x) * w, (p[a].y - p[b].y) * h),
+            g.foreheadHeight * width,
+            g.foreheadLimit * Math.hypot((p[a].x - p[b].x) * w, (p[a].y - p[b].y) * h),
           )
-        : 0.072 * width;
+        : g.cheekHeight * width;
     const last = previous?.[i];
     // Smooth only small landmark jitter. Follow genuine displacement immediately.
     if (
