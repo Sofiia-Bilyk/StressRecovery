@@ -186,7 +186,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
       <ul className="mt-1 list-disc pl-5">{blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>
     </div>}
     {online&&<p className="rounded-lg bg-primary-light p-3">Online lab · Drafts and results stay in this tab only. Reloading clears them. Downloads you choose to keep are separate.</p>}
-    <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session for up to 15 seconds before webcam start becomes available, even with a weak signal. Skin conductance supports a calibrated Pico GSR over USB. Other external sensors are for planning only.</p>
+    <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session for up to 15 seconds before webcam start becomes available, even with a weak signal. Skin conductance supports a calibrated Pico GSR over USB. EMG connects directly on Windows with the NeuralBand reader installed and the band enrolled. Other external sensors are for planning only.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2>Protocol timeline</h2>
@@ -253,7 +253,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           <p className="mb-1 text-xs font-medium text-muted">{source}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">{options.map(m =>
             <label key={m}><input type="checkbox" checked={measurements.includes(m)}
-              onChange={e => configure({measurements:e.target.checked ? [...measurements,m] : measurements.filter(x => x !== m)})}/> {m==='EDA'?'Skin conductance (EDA) · Pico GSR':m}</label>)}</div>
+              onChange={e => configure({measurements:e.target.checked ? [...measurements,m] : measurements.filter(x => x !== m)})}/> {m==='EDA'?'Skin conductance (EDA) · Pico GSR':m==='EMG'?'Muscle activity (EMG) · Meta Neural Band':m}</label>)}</div>
         </div>)}
       </section>
     </div> : <div className="grid gap-5 xl:grid-cols-[2fr_3fr]">

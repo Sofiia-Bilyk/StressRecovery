@@ -2,6 +2,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react'
 import {useCompanion} from '../phone/useCompanion'
 import Preparation from './Preparation'
 import {usePico} from '../lab/usePico'
+import {useBand} from '../lab/useBand'
 import {serial} from '../lab/pico'
 import {online} from '../storage/temporary'
 import {useCamera} from '../webcam/useCamera'
@@ -24,6 +25,8 @@ export default function ParticipantRun({study, close, saved}: Props) {
   const camera = useCamera(video,legacy)
   const phone=useCompanion()
   const pico = usePico()
+  const band = useBand()
+  const wantsBand = protocol.measurements.includes('EMG')
   const resumedAt = useRef(0)
   const [enabled,setEnabled]=useState(false)
   const requested = protocol.measurements.includes('Estimated heart rate')
@@ -58,6 +61,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   function exit() {
     phone.close()
+    band.stop()
     pico.stop()
     camera.stop()
     if (full) void fullscreen()
@@ -72,11 +76,15 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   function stop() {
     if (status === 'running') pause('Stop requested')
-    else if (status !== 'saving' && (status === 'ready' || status === 'sensor' || status === 'camera' || status === 'saved' || protocol.demo ||
+    else if (status !== 'saving' && (status === 'ready' || status === 'sensor' || status === 'band' || status === 'camera' || status === 'saved' || protocol.demo ||
       window.confirm('Discard these unsaved responses?'))) exit()
   }
 
   function afterSetup() {
+    if(wantsBand)return setStatus('band')
+    afterBand()
+  }
+  function afterBand() {
     if(requested)setStatus('camera')
     else start()
   }
@@ -84,7 +92,9 @@ export default function ParticipantRun({study, close, saved}: Props) {
     run.current = begin(study)
     origin.current = performance.now()
     resumedAt.current=origin.current
-    pico.start(run.current,at=>pauseTime.current || at<resumedAt.current ? null : at-origin.current)
+    const elapsed=(at:number)=>pauseTime.current || at<resumedAt.current ? null : at-origin.current
+    pico.start(run.current,elapsed)
+    band.start(run.current,elapsed)
     if(!withPhone)phone.close()
     if(withPhone){
       setEnabled(true)
@@ -97,6 +107,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
       camera.stop()
       if(pico.state==='live')run.current.session.notes='Pico GSR enabled. Camera skipped.'
     }
+    if(band.state==='live')run.current.session.notes=(withCamera||withPhone||pico.state==='live'?run.current.session.notes??'':'Camera skipped.')+' Neural Band EMG enabled.'
     setView(run.current.view(0))
     setStatus('running')
   }
@@ -110,6 +121,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
     setView(active.view(now))
     if (active.session.status === 'completed') {
       phone.close(now)
+      band.stop()
       pico.stop()
       camera.stop()
       setRecording(active)
@@ -169,7 +181,8 @@ export default function ParticipantRun({study, close, saved}: Props) {
       <p role="status" className="my-4 text-muted">{warning}</p>
       {paused && <div className="space-y-5">
         <h1 className="text-2xl font-semibold">Session paused</h1>
-        <p>The timer is stopped. Withdrawing permanently discards all responses from this session.</p>
+        <p>The timer is stopped. Withdrawing discards BaseLine responses from this session.</p>
+        {band.state==='live' && <p>EMG recording is paused. Withdrawing also disconnects the band.</p>}
         <button className="primary" onClick={resume}>Resume session</button>
         <button className="ml-2" onClick={exit}>Withdraw and discard</button>
       </div>}
@@ -226,6 +239,22 @@ export default function ParticipantRun({study, close, saved}: Props) {
         {!legacy&&!camera.active&&<p className="text-muted">Phone mode uses PulseLab V2 on your phone. PeerJS handles pairing. Only derived measurements and status travel directly to this laptop.</p>}
         </>}
       </div>}
+      {status==='band' && <div className="mx-auto max-w-xl space-y-4">
+        <h1 className="text-2xl font-semibold">Optional muscle activity · Meta Neural Band</h1>
+        <p>Wear your enrolled band and turn it on. Approve the Windows prompt to temporarily disconnect Bluetooth accessories and close Samsung Find. Use the built-in keyboard and trackpad. Both are restored after the session.</p>
+        <p>BaseLine processes eight EMG channels locally. The helper keeps raw samples in memory and stops automatically after the session.</p>
+        {online && <p>First use on Windows requires Enable-Hosted-NeuralBand.cmd. Allow the helper and local network prompts.</p>}
+        {band.state==='idle'||band.state==='lost'?<div className="flex flex-wrap justify-center gap-3">
+          <button className="primary" onClick={()=>void band.connect()}>I agree · Connect Neural Band</button>
+          <button onClick={()=>void band.connect(true)}>Preview simulated signals</button>
+        </div>:<button onClick={band.stop}>Disconnect Neural Band</button>}
+        {band.levels.length>0 && <div className="grid grid-cols-4 gap-2 text-sm">
+          {band.levels.map((v,i)=><div key={i} className="rounded border p-2">Ch {i+1}<br/>{v===null?'Check contact':v.toFixed(1)+' counts'}</div>)}
+        </div>}
+        {band.state==='live' && <button className="primary" onClick={afterBand}>Continue with Neural Band</button>}
+        <button onClick={()=>{band.stop();afterBand()}}>Continue without Neural Band</button>
+      </div>}
+      {band.message && <p role="status" className={band.state==='lost'?'text-red-800':'text-sm'}>{band.message}</p>}
       {status==='sensor' && <div className="mx-auto max-w-xl space-y-4">
         <h1 className="text-2xl font-semibold">Optional skin conductance</h1>
         <p>Connect only the dedicated MicroPython Pico with the calibrated GSR sensor on GP26. Connecting interrupts its running program and starts a temporary 30-minute sampler.</p>

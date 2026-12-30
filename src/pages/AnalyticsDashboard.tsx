@@ -271,11 +271,11 @@ function SessionOverview({
   </>
 
   const chartSignals = (
-    ['HR', 'EDA', 'TEMP', 'BVP'] as const
+    ['HR', 'EDA', 'TEMP', 'BVP', 'EMG'] as const
   )
     .map((type) =>
       signals.find(
-        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg' || isPico(signal))
+        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg' || isPico(signal) || signal.channels[0]?.id==='emg-rms')
       )
     )
     .filter((signal) => signal !== undefined)

@@ -87,10 +87,12 @@ export default function SignalChart({
       renderer: 'canvas',
     })
 
-    const data = signal.timestampsMs.map((time, index) => [
-      time,
-      channel.values[index],
-    ])
+    const data: [number,number|null][] = []
+    signal.timestampsMs.forEach((time,index)=>{
+      const previous=signal.timestampsMs[index-1]
+      if(channel.id==='emg-rms' && time-previous>200)data.push([(time+previous)/2,null])
+      data.push([time,channel.values[index]])
+    })
 
     chart.setOption({
       animation: false,

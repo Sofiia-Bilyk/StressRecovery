@@ -151,7 +151,7 @@ export default function RecoveryWorkspace({ signals, session }: { signals: Signa
   const reference = references.find(p => p.id === baselineId)
     ?? references.find(p => p.type === 'working-baseline') ?? references[0]
   const profiles = useMemo(() => reference ? signals
-    .filter(s => (!s.isProcessed || s.method==='webcam-rppg' || isPico(s)) && s.channels[0] && ['HR', 'EDA', 'TEMP'].includes(s.type))
+    .filter(s => (!s.isProcessed || s.method==='webcam-rppg' || isPico(s) || s.channels[0]?.id==='emg-rms') && s.channels[0] && ['HR', 'EDA', 'TEMP', 'EMG'].includes(s.type))
     .map(s => analyzeRecovery(s, phases, reference, settings)) : [],
   [signals, phases, reference, settings])
   const ratingSignal = signals.find(s => !s.isProcessed && s.type === 'subjective-stress')
@@ -160,7 +160,7 @@ export default function RecoveryWorkspace({ signals, session }: { signals: Signa
   const profile = profiles.find(p => p.signal.id === signalId) ?? profiles[0]
   const notice = !cyclesFor(phases).pairs.length ? 'No complete, unambiguous stress and recovery pairs with matching cycle numbers.'
     : !reference ? 'Add a completed resting or working baseline to compare recovery.'
-    : !profile ? 'No raw heart rate, electrodermal activity or temperature signal available.' : ''
+    : !profile ? 'No eligible heart rate, skin conductance, muscle activity or temperature signal available.' : ''
   if (notice) return <p className="my-8 rounded-panel border border-border p-5">{notice} Phase summaries remain in Overview.</p>
 
   const { base, band, signal, cycles, excluded } = profile

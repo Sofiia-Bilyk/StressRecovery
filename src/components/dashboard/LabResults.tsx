@@ -13,6 +13,17 @@ export default function LabResults({session, signals}: {session: Session, signal
   const pulse=signals.find(s=>s.method==='webcam-rppg'&&s.type==='HR'&&s.channels[1]?.id==='sqi')
   const answers = values('accuracy')
   const eda=signals.find(isPico)
+  const emg=signals.find(s=>s.type==='EMG' && s.channels[0]?.id==='emg-rms')
+  function exportBand(){
+    if(!emg)return
+    download('neural-band-emg.csv',csv([
+      ['window_end_ms','phase_id','phase','mean_rms_adc_counts',...emg.channels.slice(1).map(c=>c.id+'_rms_adc_counts')],
+      ...emg.timestampsMs.map((t,i)=>{
+        const phase=phases.find(p=>p.startTimeMs<=t && t<(p.endTimeMs??Infinity))
+        return [t,phase?.id,phase?.name,...emg.channels.map(c=>c.values[i])]
+      }),
+    ]))
+  }
   const usable=eda ? values('EDA') : []
   function exportEda(){
     if(!eda)return
@@ -42,6 +53,14 @@ export default function LabResults({session, signals}: {session: Session, signal
   }
   return <section className="my-6 rounded-panel border border-border p-5 text-left text-sm">
     <h2 className="font-semibold">{session.isDemo ? 'Demo results · Temporary' : 'Session results'}</h2>
+    {events.some(e=>e.type==='emg-consent') && <div className="my-3 space-y-2">
+      {events.some(e=>e.type==='emg-disconnected') && <p className="text-red-800">EMG disconnected during recording. Coverage is incomplete.</p>}
+      {emg ? <>
+        <p>Muscle activity · {emg.channels[0].values.filter(v=>v!==null).length} complete windows of {emg.timestampsMs.length} received · nominal 8 per second.</p>
+        <p>Mean centered RMS across eight channels in ADC counts. Movement and typing affect EMG. Contact quality is unverified. Missing windows are excluded.</p>
+        <button className="text-primary underline" onClick={exportBand}>Download muscle activity CSV</button>
+      </> : <p>No EMG windows recorded during the session.</p>}
+    </div>}
     {pulse && <p>PulseLab V2 · {pulse.channels[0].values.filter(v=>v!==null).length} accepted heart rate estimates across {pulse.timestampsMs.length} updates. See the dashboard for timing and quality.</p>}
     {eda ? <p>Skin conductance · {usable.length ? (usable.reduce((a,b)=>a+b,0)/usable.length).toFixed(2)+' µS mean' : 'No calibrated values'} · {usable.length} of {eda.timestampsMs.length} received samples in range. Experimental estimate.</p> :
       events.some(e=>e.type==='eda-consent') && <p>Skin conductance · No samples received during the session.</p>}

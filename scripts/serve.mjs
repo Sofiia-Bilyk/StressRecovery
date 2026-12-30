@@ -1,4 +1,5 @@
 // Serve only files from the production output on loopback.
+import {launchBand} from './launchBand.mjs'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
@@ -28,6 +29,7 @@ const mime = {
 }
 const port = Number(process.env.PORT || 4173)
 const server = createServer(async (req, res) => {
+  if(req.url==='/__band/launch')return launchBand(req,res)
   const key = req.url.split('?')[0]
   if (key === '/' || key === '/index.html') {
     try { files = await inventory() } catch { res.writeHead(503).end(); return }
