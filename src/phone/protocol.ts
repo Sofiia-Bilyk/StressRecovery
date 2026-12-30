@@ -22,6 +22,7 @@ export const fromPhone=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('reading'),epoch:z.number().int(),value:observation}),
 ])
 export const fromLaptop=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('finished')}),
   z.object({kind:z.literal('ping'),sent:seconds}),
   z.object({kind:z.literal('start'),epoch:z.number().int(),origin:z.number()}),
   z.object({kind:z.literal('pause')}),

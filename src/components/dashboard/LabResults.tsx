@@ -12,6 +12,7 @@ export default function LabResults({session, signals}: {session: Session, signal
     return signals.find(s => s.type === type)?.channels[0]?.values.filter((n): n is number => n != null) ?? []
   }
   const pulse=signals.find(s=>isCameraSignal(s)&&s.type==='HR'&&s.channels[1]?.id==='sqi')
+  const phoneInterruptions=events.filter(e=>e.type==='phone-interruption')
   const answers = values('accuracy')
   const eda=signals.find(isPico)
   const emg=signals.find(s=>s.type==='EMG' && s.channels[0]?.id==='emg-rms')
@@ -63,6 +64,7 @@ export default function LabResults({session, signals}: {session: Session, signal
       </> : <p>No EMG windows recorded during the session.</p>}
     </div>}
     {pulse && <p>{pulse.method==='contact-ppg'?'Phone fingertip':'PulseLab V2'} · {pulse.channels[0].values.filter(v=>v!==null).length} accepted heart rate estimates across {pulse.timestampsMs.length} updates. See the dashboard for timing and quality.</p>}
+    {phoneInterruptions.map(e=><p key={e.id} className="text-red-800">Phone interruption at {Math.round(e.timestampMs/1000)} s · {e.description}</p>)}
     {eda ? <p>Skin conductance · {usable.length ? (usable.reduce((a,b)=>a+b,0)/usable.length).toFixed(2)+' µS mean' : 'No calibrated values'} · {usable.length} of {eda.timestampsMs.length} received samples in range. Experimental estimate.</p> :
       events.some(e=>e.type==='eda-consent') && <p>Skin conductance · No samples received during the session.</p>}
     <p className="my-3 text-muted">{Math.round((session.durationMs ?? 0)/1000)} active seconds · {interruptions.length} interruptions</p>

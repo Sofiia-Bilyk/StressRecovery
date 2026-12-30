@@ -1,9 +1,9 @@
 import {useCallback,useEffect,useRef,useState,type RefObject} from 'react'
 import {attachCameraStream} from '../webcam/useCamera'
-import {FingertipPulse,type Color} from './fingertip'
+import {FingertipPulse,lensRegions} from './fingertip'
 import type {Observation} from '../webcam/v2/record'
 
-const initial = {active:false,ready:false,quality:'No signal',remaining:15,message:''}
+const initial = {active:false,ready:false,quality:'No signal',remaining:15,message:'',lightOff:false}
 type TorchCapabilities = MediaTrackCapabilities & {torch?:boolean|boolean[]}
 type TorchSettings = MediaTrackSettings & {torch?:boolean}
 
@@ -13,12 +13,14 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
   const transmitTo = useRef<((r:Observation)=>void)|null>(null)
   const cleanup = useRef(()=>{})
   const suspend = useRef<((paused:boolean)=>void)|null>(null)
+  const retryLight=useRef<(()=>void)|null>(null)
   const engine = useRef(new FingertipPulse())
   const stop = useCallback(()=>{
     cleanup.current()
     clock.current=null
     transmitTo.current=null
     suspend.current=null
+    retryLight.current=null
     engine.current.clear()
   },[])
   useEffect(()=>()=>stop(),[stop])
@@ -60,42 +62,47 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
       if(closed)return false
       try{await torch(true)}catch{fail(unsupported);return false}
       if(closed)return false
-      // Pool a central area of the covered lens. Frames never leave the phone.
+      // Sample the center and surrounding regions. Frames stay on the phone.
       const canvas=document.createElement('canvas')
       canvas.width=canvas.height=16
       const ctx=canvas.getContext('2d',{willReadFrequently:true})
       if(!ctx)throw Error('Canvas unavailable')
       const start=performance.now()
       let last=start, changing=Promise.resolve(), adjusting=false, revision=0
-      suspend.current=enabled=>{
-        paused=enabled
+      let lightOff=false
+      function changeLight(on:boolean){
         engine.current.clear()
-        track.enabled=!enabled
         adjusting=true
         const request=++revision
         changing=changing.then(async()=>{
           if(closed || request!==revision)return
-          await torch(!enabled)
-          if(request===revision)adjusting=false
+          await torch(on)
+          if(request===revision){
+            lightOff=false
+            adjusting=false
+          }
         }).catch(()=>fail('Flashlight control was lost. Fingertip capture stopped.'))
+      }
+      suspend.current=enabled=>{
+        if(paused===enabled)return
+        paused=enabled
+        track.enabled=!enabled
+        changeLight(!enabled)
+      }
+      retryLight.current=()=>{
+        if(!closed && !adjusting && lightOff && !paused)changeLight(true)
       }
       function sample(now:number,meta:VideoFrameCallbackMetadata) {
         if(closed)return
         try {
           last=now
           const elapsed=clock.current?clock.current():now-start
-          if(!paused && !adjusting && elapsed!=null && element.videoWidth){
+          if(!paused && !adjusting && !lightOff && elapsed!=null && element.videoWidth){
             const w=element.videoWidth,h=element.videoHeight
-            ctx!.drawImage(element,w/4,h/4,w/2,h/2,0,0,16,16)
+            ctx!.drawImage(element,w/10,h/10,w*.8,h*.8,0,0,16,16)
             const pixels=ctx!.getImageData(0,0,16,16).data
-            const rgb:Color=[0,0,0]
-            for(let i=0;i<pixels.length;i+=4){
-              rgb[0]+=pixels[i]/256
-              rgb[1]+=pixels[i+1]/256
-              rgb[2]+=pixels[i+2]/256
-            }
             const stamp=meta.captureTime??meta.presentationTime??now
-            const reading=engine.current.read((elapsed-Math.max(0,now-stamp))/1000,rgb)
+            const reading=engine.current.read((elapsed-Math.max(0,now-stamp))/1000,lensRegions(pixels))
             if(reading)transmitTo.current?.(reading)
           }
           frame=element.requestVideoFrameCallback(sample)
@@ -103,12 +110,19 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
       }
       frame=element.requestVideoFrameCallback(sample)
       function status(){
-        if(closed || paused)return
+        if(closed || paused || adjusting)return
         const now=performance.now()
+        if((track.getSettings() as TorchSettings).torch===false){
+          lightOff=true
+          engine.current.clear()
+          setState({...initial,active:true,lightOff:true,message:'Flashlight off · lift your finger and let the phone cool before retrying.'})
+          return
+        }
+        if(lightOff)return
         const stalled=now-last>700
         if(stalled)engine.current.clear()
         const ready=engine.current.ready
-        setState({active:true,ready,remaining:Math.max(0,Math.ceil(15-(now-start)/1000)),
+        setState({active:true,lightOff,ready,remaining:Math.max(0,Math.ceil(15-(now-start)/1000)),
           quality:ready?'Pulse detected':'No signal',
           message:stalled?'Waiting for rear camera frames':engine.current.message})
       }
@@ -125,5 +139,5 @@ export function useFingertip(video:RefObject<HTMLVideoElement|null>) {
     clock.current=elapsed
     transmitTo.current=send
   }
-  return {...state,open,stop,transmit,pause:(enabled:boolean)=>suspend.current?.(enabled)}
+  return {...state,open,stop,transmit,retryLight:()=>retryLight.current?.(),pause:(enabled:boolean)=>suspend.current?.(enabled)}
 }

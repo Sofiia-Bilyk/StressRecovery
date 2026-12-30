@@ -1,4 +1,4 @@
-import type { Signal } from '../../types/signal'
+import {isCameraSignal, type Signal} from '../../types/signal'
 import { signalLabels } from '../../config/signalLabels'
 import { getSignalColor } from '../../config/signalColors'
 
@@ -52,7 +52,9 @@ export default function SignalTable({ signals }: SignalTableProps) {
                       : `${signal.samplingRateHz} Hz`}
                   </td>
                   <td className="measurement px-5 py-4">
-                    {signal.timestampsMs.length.toLocaleString()}
+                    {isCameraSignal(signal) && signal.type==='HR'
+                      ? signal.channels[0].values.filter(Number.isFinite).length.toLocaleString()+' usable of '+signal.timestampsMs.length.toLocaleString()
+                      : signal.timestampsMs.length.toLocaleString()}
                   </td>
                   <td className="px-5 py-4">
                     {[...new Set(

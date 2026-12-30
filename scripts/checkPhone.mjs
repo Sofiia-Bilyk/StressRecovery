@@ -5,6 +5,8 @@ import {PeerServer} from 'peer'
 import jsQR from 'jsqr'
 import {PNG} from 'pngjs'
 const fingertip=!!process.env.FINGERTIP
+const testSync=!!process.env.TEST_SYNC
+const cameraLoss=!!process.env.TEST_CAMERA_LOSS
 let signal
 if(!process.env.PUBLIC_SIGNAL){
   process.env.VITE_PEER_HOST='127.0.0.1'
@@ -95,7 +97,7 @@ try{
   await expect(page.getByLabel('Webcam engine')).toHaveValue('v2')
   for(let i=15;i>=4;i--)await click(new RegExp('^Delete phase '+i+' ·'))
   await click(/^Edit phase 3 /)
-  await page.getByLabel('Duration in seconds').fill('21')
+  await page.getByLabel('Duration in seconds').fill(cameraLoss?'85':testSync?'40':'21')
   await click('Apply changes')
   await click('Save draft')
   await click('Run session')
@@ -132,6 +134,13 @@ try{
   }
   expect(phone.url()).not.toContain('#phone=')
   await expect(image).toBeHidden()
+  if(fingertip){
+    await phone.getByText(/Paired · calibrating/).waitFor()
+    await phone.evaluate(()=>{window.light=false})
+    await expect(page.getByText(/Flashlight off/)).toBeVisible({timeout:10000})
+    await expect(page.getByRole('button',{name:'Start with phone'})).toBeDisabled()
+    await tap('Retry flashlight')
+  }
   await expect(phone.getByText(/Signal detected/)).toBeVisible({timeout:35000})
   if(fingertip)expect(await phone.evaluate(()=>window.requestedRear&&window.light)).toBe(true)
   await click('Start with phone')
@@ -143,15 +152,35 @@ try{
   await click('Resume session')
   await phone.getByText(/Recording · follow/).waitFor()
   expect(await page.evaluate(()=>window.opens)).toBe(0)
-  if(process.env.TEST_LOSS){
-    await tap('Disconnect phone')
+  if(testSync){
+    // Delay traffic while preserving packet order and an active WebRTC link.
+    await phone.evaluate(()=>{
+      const send=RTCDataChannel.prototype.send
+      const until=performance.now()+10500
+      let queue=Promise.resolve()
+      RTCDataChannel.prototype.send=function(data){
+        const delay=performance.now()<until?300:0
+        const ready=new Promise(resolve=>setTimeout(resolve,delay))
+        queue=queue.then(()=>ready).then(()=>send.call(this,data))
+      }
+    })
+    await expect(page.getByText(/measurements are on hold/)).toBeVisible({timeout:14000})
+    await expect(page.getByText(/measurements are on hold/)).toBeHidden({timeout:10000})
+    await expect(phone.getByText(/Recording · follow/)).toBeVisible()
+  }
+  if(process.env.TEST_LOSS || cameraLoss){
+    if(cameraLoss){
+      await expect(page.getByText(/Phase 1 of 1 · 23s remaining/)).toBeVisible({timeout:75000})
+      await phone.evaluate(()=>window.stream.getVideoTracks()[0].dispatchEvent(new Event('ended')))
+      await expect(phone.getByRole('alert')).toContainText('Rear camera disconnected')
+    }else await tap('Disconnect phone')
     await expect(page.getByText(/Phone disconnected/)).toBeVisible()
     await click('Stop and discard')
     await click('Withdraw and discard')
     expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
     console.log('Disconnect and withdrawal passed')
   }else{
-    await expect(page.getByText('Session complete')).toBeVisible({timeout:30000})
+    await expect(page.getByText('Session complete')).toBeVisible({timeout:testSync?45000:30000})
     await phone.getByText(/Connection ended/).waitFor()
     expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
     await click('Save session on this device')
@@ -167,6 +196,7 @@ try{
     expect(rows.length).toBeGreaterThanOrEqual(20)
     const usable=rows.filter(r=>r[1])
     expect(usable.length).toBeGreaterThan(2)
+    if(testSync)expect(usable.every(r=>+r[0]>=20000)).toBe(true)
     expect(usable.every(r=>+r[0]>=10000&&Math.abs(+r[1]-72)<3&&+r[2]>=55)).toBe(true)
     expect(errors).toEqual([])
     console.log('Phone QR, consent, WebRTC, calibration, pause, session, reload, CSV passed',usable.length,'accepted of',rows.length)

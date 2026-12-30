@@ -13,15 +13,33 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
   let lastSync=0
   let offset=0,calibrated=false,canStart=false,info='Synchronizing phone clock…'
   const samples:{rtt:number;delta:number}[]=[]
-  function shutdown(){
+  let run:ReturnType<typeof begin>|undefined
+  let lastElapsed=0
+  function recordIssue(description:string) {
+    run?.session.events.push({id:crypto.randomUUID(),timestampMs:elapsed?.()??lastElapsed,type:'phone-interruption',description})
+  }
+  function shutdown(complete=false){
+    if(ended)return
     ended=true
     clearInterval(timer)
-    channel?.close()
+    if(complete && channel){
+      // Give the encrypted end message time to reach the phone before closing WebRTC.
+      channel.send({kind:'finished'})
+      window.setTimeout(channel.close,1000)
+    }else channel?.close()
   }
-  function failed(reason='Phone clock synchronization failed.'){
+  function failed(reason:string){
     if(ended)return
+    recordIssue(reason)
     shutdown()
-    update(recorder?'Phone disconnected · continuing with missing camera data.':reason+' Generate a new QR code and try Allow camera and pair.',false,'')
+    update(recorder?'Phone disconnected · '+reason+' Camera data will be missing.':reason+' Generate a new QR code and try Allow camera and pair.',false,'')
+  }
+  function resync(){
+    samples.length=0
+    if(!calibrated)return
+    calibrated=false
+    recordIssue('Phone timing uncertain. Waiting for fresh clock samples.')
+    update('Synchronizing phone clock… Camera measurements are on hold.',false)
   }
   function receive(data:unknown){
     if(ended)return
@@ -33,7 +51,7 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
       update('Phone paired · enable its camera to continue.',false,'')
       lastSync=performance.now()
       const ping=()=>{
-        if(performance.now()-lastSync>8000){failed();return}
+        if(performance.now()-lastSync>8000)resync()
         channel?.send({kind:'ping',sent:performance.now()})
       }
       ping()
@@ -43,6 +61,7 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
     const parsed=fromPhone.safeParse(data)
     if(!parsed.success)return
     const msg=parsed.data
+    if(performance.now()-lastSync>8000)resync()
     if(msg.kind==='pong'){
       const now=performance.now(),rtt=now-msg.sent
       if(rtt<0||rtt>200)return
@@ -50,19 +69,22 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
       samples.push({rtt,delta:msg.at-(now+msg.sent)/2})
       if(samples.length>10)samples.shift()
       const best=samples.reduce((a,b)=>a.rtt<b.rtt?a:b)
-      if(!recorder||paused)offset=best.delta
-      else if(Math.abs(best.delta-offset)>100){failed();return}
+      if(!recorder||paused||!calibrated)offset=best.delta
+      else if(Math.abs(best.delta-offset)>100){resync();return}
+      const recovering=!calibrated && recorder && !paused
       calibrated=samples.length>=3
+      if(recovering && calibrated)resume()
     }else if(msg.kind==='status'){
       mode=msg.mode
       canStart=msg.startable
       info=(mode==='fingertip'?'Fingertip pulse · ':'')+msg.message
     }else{
       const t=elapsed?.()
-      if(!paused&&msg.epoch===epoch&&t!=null)recorder?.write(msg.value,t)
+      if(calibrated&&!paused&&msg.epoch===epoch&&t!=null)recorder?.write(msg.value,t)
       return
     }
-    update(calibrated?info:'Synchronizing phone clock…',calibrated&&canStart)
+    const waiting=recorder?'Synchronizing phone clock… Camera measurements are on hold.':'Synchronizing phone clock…'
+    update(calibrated?info:waiting,calibrated&&canStart)
   }
   async function pair(){
     try{
@@ -75,6 +97,7 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
   }
   function resume(){
     paused=false
+    if(!calibrated||ended)return
     const t=elapsed?.()
     if(t==null)return
     if(epoch)recorder?.gap(t)
@@ -82,17 +105,18 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
   }
   void pair()
   return {
-    start(run:ReturnType<typeof begin>,clock:()=>number|null){
+    start(activeRun:ReturnType<typeof begin>,clock:()=>number|null){
       if(ended||!calibrated||!canStart)return
+      run=activeRun
       elapsed=clock
       recorder=v2Recorder(run,[],mode)
       run.session.events.push({id:crypto.randomUUID(),type:'camera-consent',timestampMs:0,description:(mode==='face'?'Phone camera · PulseLab V2':'Phone fingertip · contact PPG')+' · derived measurements only'})
       resume()
     },
-    tick(t:number){recorder?.tick(t)},
+    tick(t:number){lastElapsed=t;recorder?.tick(t)},
     pause(){paused=true;channel?.send({kind:'pause'})},
     resume,
-    close(t?:number){if(t!=null)recorder?.finish(t);shutdown()},
+    close(t?:number){if(t!=null)recorder?.finish(t);shutdown(t!=null&&!!recorder)},
   }
 }
 

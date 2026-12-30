@@ -190,7 +190,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
         <h1 className="text-2xl font-semibold">Optional webcam calibration</h1>
         <p>{phone.active?'Follow the instructions for the selected camera mode on your phone.':<>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light.</>} You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
         {phone.active && status!=='camera' ? null : phone.active ? <div className="space-y-3">
-          <p role="status" className={phone.message.includes('Generate a new QR')?'font-medium text-red-800':''}>{phone.message}</p>
+          <p role="status" className={/Generate a new QR|No pulse yet|Flashlight off/.test(phone.message)?'font-medium text-red-800':''}>{phone.message}</p>
           {phone.qr&&<>
             <img className="mx-auto w-60 max-w-full" src={phone.qr} alt="Scan to pair phone camera"/>
             <p>Use the same Wi-Fi. Keep this one-time code private. On iPhone, choose Allow camera and pair. Keep the phone page open.</p>
@@ -284,7 +284,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           <progress className="w-full accent-primary" max={view.count} value={view.position+1}/>
           <div className="measurement text-muted">Phase {view.position+1} of {view.count} · {view.remaining}s remaining</div>
           <h1 aria-live="polite" className="text-3xl font-semibold">{p.name}</h1>
-          {enabled && <p className="text-muted">{phone.active ? phone.message : camera.active ? legacy?'Webcam enabled · Estimates may have gaps':camera.message : 'Webcam disconnected · Continuing without video'}</p>}
+          {enabled && <p className={phone.active&&/Phone disconnected|Flashlight off|on hold/.test(phone.message)?'text-red-800':'text-muted'}>{phone.active ? phone.message : camera.active ? legacy?'Webcam enabled · Estimates may have gaps':camera.message : 'Webcam disconnected · Continuing without video'}</p>}
           <progress className="w-full accent-primary" aria-label="Phase progress" max={p.seconds} value={view.elapsed/1000}/>
           {p.kind !== 'questionnaire' && <p className="whitespace-pre-wrap text-lg">{p.instructions}</p>}
           {p.kind === 'arithmetic' && view.task && <form key={view.trialStart} className="space-y-4" onSubmit={e => {

@@ -330,6 +330,9 @@ export default function SignalChart({
   if (!channel || signal.timestampsMs.length === 0) {
     return null
   }
+  if (isCameraSignal(signal) && signal.type==='HR' && !channel.values.some(Number.isFinite)) {
+    return <p className="mt-8 rounded-panel border border-border p-5 text-red-800">No usable heart rate estimates for this session. Check the camera signal and connection during calibration.</p>
+  }
 
   return (
     <section className="mt-8">

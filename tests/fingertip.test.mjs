@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {FingertipPulse} from '../src/phone/fingertip.ts'
+import {FingertipPulse,lensRegions} from '../src/phone/fingertip.ts'
 import {packet} from '../src/phone/protocol.ts'
 import {v2Recorder} from '../src/webcam/v2/record.ts'
 
@@ -8,12 +8,28 @@ function collect(engine, start, duration, color, fps=30) {
   const readings=[]
   for(let i=0;i<duration*fps;i++){
     const t=start+i/fps
-    const r=engine.read(t,color(t))
+    const r=engine.read(t,[color(t)])
     if(r)readings.push(r)
   }
   return readings
 }
 const pulse=t=>[255,64+Math.sin(2*Math.PI*1.5*t),36]
+
+test('Uneven torch exposure retains the pulse from unclipped regions',()=>{
+  const engine=new FingertipPulse()
+  const pixels=new Uint8ClampedArray(16*16*4)
+  for(let frame=0;frame<=360;frame++){
+    const t=frame/30
+    for(let i=0;i<256;i++)pixels.set(i<128?[255,255,220,255]:[...pulse(t),255],i*4)
+    const reading=engine.read(t,lensRegions(pixels))
+    if(frame===360)assert.ok(Math.abs(reading.hr-90)<=1)
+  }
+  engine.read(13,[[10,10,10]])
+  assert.match(engine.message,/Too dark/)
+  assert.equal(engine.ready,false)
+  engine.read(14,[[255,0,0]])
+  assert.match(engine.message,/exposure/)
+})
 
 test('Contact PPG recovers synthetic 90 bpm from green with saturated red and retains phase boundaries',()=>{
   const readings=collect(new FingertipPulse(),0,24,pulse)
@@ -47,7 +63,7 @@ test('Flat, clipped, conflicting, uncovered and slow input cannot produce accept
 test('Contact loss and time gaps require a fresh window',()=>{
   const engine=new FingertipPulse()
   collect(engine,0,12,pulse)
-  engine.read(12,[50,70,65])
+  engine.read(12,[[50,70,65]])
   assert.equal(engine.ready,false)
   assert.equal(collect(engine,13,9,pulse).length,0)
   assert.equal(collect(engine,23,9,pulse).length,0)
