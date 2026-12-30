@@ -7,8 +7,16 @@ export const templates = {
   rating: ['Stress rating', 15, 'Rate your current stress from 0 to 10.'],
   questionnaire: ['Optional questionnaire', 45, 'How demanding was the task?\nHow comfortable did you feel?'],
   arithmetic: ['Mental arithmetic', 90, 'Solve each problem as accurately as you can before time runs out.'],
+  stroop: ['Color-word task', 90, 'Select the color of the ink, not the word you read. Answer as quickly and accurately as you can.'],
+  nback: ['Working memory (n-back)', 90, 'Letters appear one at a time. Press Match or the space bar when a letter is the same as the one shown a set number of letters earlier.'],
+  subtraction: ['Serial subtraction aloud', 90, 'Keep your hands still. Count backwards aloud from the number shown, subtracting the step each time, as quickly and accurately as you can. Start again from the new number when asked.'],
+  speech: ['Speech preparation', 120, 'Keep your hands still and stay silent. Prepare a short speech on the topic shown, as if you will present it to an evaluation panel. Plan what you will say in your head.'],
   rest: ['Passive rest', 120, 'Rest quietly and let your breathing follow its natural rhythm.'],
   breathing: ['Guided breathing', 120, 'Follow the breathing guide at a comfortable pace.'],
+  box: ['Box breathing', 120, 'Breathe in, hold, breathe out and hold again for equal counts. Follow the square at a comfortable pace.'],
+  muscle: ['Progressive muscle relaxation', 150, 'Gently tense each muscle group when asked, then release and notice the relaxation. Never tense to the point of pain.'],
+  scan: ['Body scan', 120, 'Close your eyes if comfortable or rest your gaze on the screen. Move your attention slowly through your body as guided.'],
+  nature: ['Nature scene', 120, 'Watch the calm scene and let your attention rest on it. There is nothing to do.'],
   washout: ['Washout', 90, 'Return to your usual breathing and relax before the next task.'],
   debrief: ['Debriefing', 60, 'Thank you for participating. This study compares recovery after different activities.'],
 } as const
@@ -36,6 +44,7 @@ export interface Protocol {
   deadline?: number
   inhale?: number
   exhale?: number
+  box?: number
   version: 1
   participantCode: string
   order: 'Fixed' | 'Randomized' | 'Counterbalanced'
@@ -94,8 +103,17 @@ export function duplicate(source: Experiment): Experiment {
   }
 }
 
+export const stressKinds: Kind[] = ['arithmetic', 'stroop', 'nback', 'subtraction', 'speech']
+export const recoveryKinds: Kind[] = ['rest', 'breathing', 'box', 'muscle', 'scan', 'nature']
+// Tasks scored from button or keyboard responses.
+export const respondedKinds: Kind[] = ['arithmetic', 'stroop', 'nback']
+
+export function isStress(p: Phase) {
+  return stressKinds.includes(p.kind)
+}
+
 export function isRecovery(p: Phase) {
-  return p.kind === 'rest' || p.kind === 'breathing'
+  return recoveryKinds.includes(p.kind)
 }
 
 export function prepareStudy(draft: Experiment): Experiment {
@@ -129,11 +147,15 @@ export function recommendations({phases, measurements, order}: Protocol) {
   const notes: string[] = []
   if (!phases.some(p => p.kind === 'baseline'))
     notes.push('Without a resting baseline, baseline-relative recovery metrics are unavailable.')
-  const cycles = phases.filter(p => p.kind === 'arithmetic' || isRecovery(p))
+  const cycles = phases.filter(p => isStress(p) || isRecovery(p))
   if (!cycles.length || cycles.length % 2 || cycles.some((p,i) => isRecovery(p) !== Boolean(i % 2)))
     notes.push('Stress–recovery comparisons require paired tasks and recovery periods.')
   if (order !== 'Fixed' && new Set(phases.filter(isRecovery).map(p=>p.kind)).size < 2)
     notes.push('A single recovery condition has no alternate intervention order.')
+  if (phases.some(p=>p.kind==='subtraction') && measurements.includes('Estimated heart rate'))
+    notes.push('Speaking during serial subtraction moves the face, so webcam heart rate may have gaps. Speech preparation is silent and hands-free.')
+  if (phases.some(p=>p.kind==='muscle') && measurements.includes('EMG'))
+    notes.push('Progressive muscle relaxation tenses the forearms by design. Cue events mark each tense and release period for EMG analysis.')
   if (phases.some(p=>p.kind==='rating') && !measurements.includes('Subjective stress'))
     notes.push('Stress ratings will be skipped because subjective stress is deselected.')
   return notes
@@ -151,10 +173,12 @@ export function validate(study: Experiment) {
   if (!activities(study.protocol).length)
     errors.push('Add at least one active experimental phase, such as Guided breathing.')
   const invalid = (n:number) => !Number.isInteger(n) || n < 1 || n > 60
-  if (kinds.includes('arithmetic') && invalid(study.protocol.deadline ?? 6))
+  if ((kinds.includes('arithmetic') || kinds.includes('stroop')) && invalid(study.protocol.deadline ?? 6))
     errors.push('Set the answer limit to 1–60 whole seconds.')
   if (kinds.includes('breathing') && [study.protocol.inhale ?? 4,study.protocol.exhale ?? 6].some(invalid))
     errors.push('Set inhale and exhale to 1–60 whole seconds each.')
+  if (kinds.includes('box') && invalid(study.protocol.box ?? 4))
+    errors.push('Set the box breathing count to 1–60 whole seconds.')
   phases.forEach((p,i) => {
     if (!p.name.trim() || !p.instructions.trim() || !Number.isSafeInteger(p.seconds) || p.seconds < 1 || p.seconds > 86400)
       errors.push('Phase ' + (i+1) + ' needs a name, instructions and 1–86400 whole seconds.')

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, GripVertical, Plus, X } from 'lucide-react'
-import { isRecovery, phase, templates, type Kind, type Phase } from '../lab/protocol'
+import { isRecovery, isStress, phase, templates, type Kind, type Phase } from '../lab/protocol'
 
 interface Props {
   phases: Phase[]
@@ -14,7 +14,7 @@ interface Props {
 
 function tone(p: Phase) {
   if (isRecovery(p)) return 'bg-phase-recovery'
-  if (p.kind === 'arithmetic') return 'bg-phase-stress'
+  if (isStress(p)) return 'bg-phase-stress'
   if (p.kind === 'baseline') return 'bg-phase-baseline'
   return 'bg-surface'
 }

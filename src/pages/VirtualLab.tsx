@@ -11,7 +11,6 @@ import './VirtualLab.css'
 import ParticipantRun from './ParticipantRun'
 import Timeline from './Timeline'
 import {draftFor} from '../research/preferences'
-import {online} from '../storage/temporary'
 
 const kinds = Object.keys(templates) as Kind[]
 function time(seconds: number) {
@@ -22,10 +21,9 @@ interface Props {
   ref: Ref<{ canLeave: () => boolean }>
   active?: Study
   onSaved: (s: Study) => void
-  onResults: (s: Study) => void
 }
 
-export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
+export default function VirtualLab({active, onSaved, ref}: Props) {
   const [studies, setStudies] = useState<Study[]>([])
   const [draft, setDraft] = useState(() => draftFor(active?.source === 'virtual-lab' && active.status === 'draft' ? active : undefined))
   const [dirty, setDirty] = useState(false)
@@ -60,7 +58,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
   }, [])
 
   useEffect(() => {
-    if (online || (!dirty && !running)) return
+    if (!dirty && !running) return
     function warn(event: BeforeUnloadEvent) { event.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
@@ -121,13 +119,12 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
     }
     try {
       if (saved) study = experiment(await saveStudy(study))
-      else if (online) study = experiment(await saveStudy(study))
       else await createStudy(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
       setDraft(study)
       onSaved(study)
       setDirty(false)
-      setMessage(online?'Temporary draft ready until reload.':'Draft saved on this device.')
+      setMessage('Draft saved on this device.')
     } catch {
       setMessage('Could not save. Your edits are still here. Check browser storage and try again.')
     } finally {
@@ -137,7 +134,6 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
 
   if (running) return <ParticipantRun study={running} close={() => setRunning(undefined)}
     saved={study => {
-      if (online) {onResults(study);return}
       setDraft(study)
       setStudies(list => [study, ...list.filter(s => s.id !== study.id)])
       onSaved(study)
@@ -185,7 +181,6 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
       <strong>Cannot start session</strong>
       <ul className="mt-1 list-disc pl-5">{blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>
     </div>}
-    {online&&<p className="rounded-lg bg-primary-light p-3">Online lab · Drafts and results stay in this tab only. Reloading clears them. Downloads you choose to keep are separate.</p>}
     <p className="text-muted">Save a valid draft to run. Webcam estimates are experimental and optional. Calibration runs before the timed session for up to 15 seconds before webcam start becomes available, even with a weak signal. Skin conductance supports a calibrated Pico GSR over USB. EMG connects directly on Windows with the NeuralBand reader installed and the band enrolled. Other external sensors are for planning only.</p>
     <section>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -225,20 +220,21 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           <label>Condition order<select value={protocol.order} onChange={e => configure({order:e.target.value as Protocol['order']})}>
             <option>Fixed</option><option>Randomized</option><option>Counterbalanced</option>
           </select></label>
-          <label>Arithmetic difficulty<select value={protocol.difficulty} onChange={e => configure({difficulty:e.target.value as Protocol['difficulty']})}>
+          <label>Task difficulty<select value={protocol.difficulty} onChange={e => configure({difficulty:e.target.value as Protocol['difficulty']})}>
             <option>Easy</option><option>Moderate</option><option>Hard</option>
           </select></label>
         </div>
         <p className="text-muted">{phases.filter(isRecovery).map(p => templates[p.kind][0]).join(' → ') || 'No recovery periods'}.
           {' '}{protocol.order === 'Fixed' ? 'Use timeline order.' : protocol.order === 'Randomized' ? 'Choose forward or reverse at random.' : 'Alternate forward and reverse across participants.'}
           {' '}Edit cycles, durations and rating frequency in the protocol builder.</p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {(['deadline','inhale','exhale'] as const).map((key,i) =>
-            <label key={key}>{['Answer limit','Inhale','Exhale'][i]} (s)
-              <input type="number" min="1" max="60" value={(protocol[key] ?? [6,4,6][i]) || ''}
+        <div className="grid gap-3 sm:grid-cols-4">
+          {(['deadline','inhale','exhale','box'] as const).map((key,i) =>
+            <label key={key}>{['Answer limit','Inhale','Exhale','Box count'][i]} (s)
+              <input type="number" min="1" max="60" value={(protocol[key] ?? [6,4,6,4][i]) || ''}
                 onChange={e => configure({[key]: Number(e.target.value)})}/>
             </label>)}
         </div>
+        <p className="text-muted">Difficulty sets arithmetic size, color-word conflict, n-back level (1, 2 or 3 back) and the serial subtraction step (7, 13 or 17). The answer limit applies to arithmetic and color-word trials. Serial subtraction aloud and speech preparation need no hand movement.</p>
         <p className="text-muted">Insert an optional questionnaire in the builder. Enter one question per line in its instructions. Each uses a 0–10 scale.</p>
         <h2>Planned measurements</h2>
         {measurements.includes('Estimated heart rate') && <label>Webcam engine
@@ -248,7 +244,7 @@ export default function VirtualLab({active, onSaved, onResults, ref}: Props) {
           </select>
         </label>}
         {measurements.includes('Estimated heart rate') && protocol.webcamEngine!=='legacy' &&
-          <p className="text-sm text-muted">Choose laptop or phone camera during calibration. PulseLab V2 excludes HR windows spanning phases. Expect at least 10 seconds without HR at each transition. Short phases may lack enough data for recovery analysis.</p>}
+          <p className="text-sm text-muted">Choose laptop or phone camera during calibration. PulseLab V2 flags HR from windows spanning two phases in the crossPhase column. Speaking moves the face, so expect gaps during serial subtraction aloud. Short phases may lack enough data for recovery analysis.</p>}
         {Object.entries(sources).map(([source, options]) => <div key={source}>
           <p className="mb-1 text-xs font-medium text-muted">{source}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">{options.map(m =>

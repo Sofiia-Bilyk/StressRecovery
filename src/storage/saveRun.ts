@@ -1,7 +1,6 @@
 import {openDatabase, STORES} from './database'
 import type {begin} from '../lab/run'
 import type {Experiment} from '../lab/protocol'
-import {online,storeTemporary} from './temporary'
 
 export async function saveRun(study: Experiment, run: ReturnType<typeof begin>) {
   if (run.session.isDemo || run.session.status !== 'completed' || run.session.studyId !== study.id)
@@ -9,12 +8,6 @@ export async function saveRun(study: Experiment, run: ReturnType<typeof begin>) 
   const updated = {...study, updatedAt: new Date().toISOString()}
   if (!study.participants.some(p => p.id === run.person.id)) {
     updated.participants = [...study.participants, run.person]
-  }
-  if (online) {
-    const temporary=storeTemporary({
-      study:{...updated,updatedAt:study.updatedAt},sessions:[run.session],signals:run.signals,
-    },true)
-    return {...temporary,protocol:study.protocol}
   }
   const db = await openDatabase()
   try {

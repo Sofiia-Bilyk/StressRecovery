@@ -4,10 +4,11 @@ import Preparation from './Preparation'
 import {usePico} from '../lab/usePico'
 import {useBand} from '../lab/useBand'
 import {serial} from '../lab/pico'
-import {online} from '../storage/temporary'
+import {online} from '../storage/host'
 import {useCamera} from '../webcam/useCamera'
 import LabResults from '../components/dashboard/LabResults'
-import {begin, breathing} from '../lab/run'
+import {begin, box, breathing, guide, inks, nback} from '../lab/run'
+import NatureScene from '../components/NatureScene'
 import type {Experiment} from '../lab/protocol'
 import {saveRun} from '../storage/saveRun'
 
@@ -130,6 +131,19 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   const onTick=useEffectEvent(()=>tick())
   const onHidden=useEffectEvent(()=>pause('Tab hidden'))
+  // Keyboard responses: 1–4 for ink colors, space for an n-back match.
+  const onKey=useEffectEvent((e:KeyboardEvent)=>{
+    const kind=run.current?.view(0).current?.kind
+    if(paused||e.repeat||e.target instanceof HTMLInputElement)return
+    if(kind==='stroop'&&/^[1-4]$/.test(e.key)){e.preventDefault();tick(Number(e.key)-1)}
+    if(kind==='nback'&&e.key===' '){e.preventDefault();tick(1)}
+  })
+  useEffect(()=>{
+    if(status!=='running')return
+    const listener=(e:KeyboardEvent)=>onKey(e)
+    window.addEventListener('keydown',listener)
+    return ()=>window.removeEventListener('keydown',listener)
+  },[status])
   useEffect(() => {
     if (status !== 'running') return
     const interval = window.setInterval(onTick, 40)
@@ -158,7 +172,6 @@ export default function ParticipantRun({study, close, saved}: Props) {
     setStatus('saving')
     try {
       const result = await saveRun(study, run.current)
-      if (online && full) void fullscreen()
       saved(result)
       setStatus('saved')
     } catch {
@@ -167,11 +180,13 @@ export default function ParticipantRun({study, close, saved}: Props) {
   }
   const p = view?.current
   const pace = breathing(view?.elapsed ?? 0, protocol.inhale ?? 4, protocol.exhale ?? 6)
+  const square = box(view?.elapsed ?? 0, protocol.box ?? 4)
+  const script = p?.kind === 'muscle' || p?.kind === 'scan' ? guide(p.kind, view?.elapsed ?? 0) : undefined
   return <dialog ref={dialog} onCancel={e => {e.preventDefault(); stop()}}
     className="lab m-0 h-dvh max-h-none w-screen max-w-none overflow-auto bg-white p-5 text-center text-foreground">
     <div className="mx-auto max-w-3xl">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-white py-3">
-        <span className="text-muted">{protocol.demo ? 'Demo · Temporary' : online?'Temporary · Clears on reload':'BaseLine · Research'}</span>
+        <span className="text-muted">{protocol.demo ? 'Demo · Temporary' : 'BaseLine · Research'}</span>
         <button onClick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
         {status === 'running' && !paused && <button onClick={() => pause('Participant pause')}>Pause</button>}
         {status !== 'saving' && !paused && <button onClick={stop}>
@@ -298,6 +313,41 @@ export default function ParticipantRun({study, close, saved}: Props) {
             <button className="primary ml-2">Submit</button>
             <p role="status">{view.feedback}</p>
           </form>}
+          {p.kind === 'stroop' && view.task && <div key={view.trialStart} className="space-y-4">
+            <p className="text-6xl font-bold tracking-wide" style={{color:inks[view.ink]?.[1]}}>{view.task}</p>
+            <p className="measurement">Answer within {view.answerSeconds.toFixed(1)}s · keys 1–4</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {inks.map(([name],i)=><button key={name} className="min-w-24" onClick={()=>tick(i)}>{i+1} · {name}</button>)}
+            </div>
+            <p role="status">{view.feedback}</p>
+          </div>}
+          {p.kind === 'nback' && view.task && <div className="space-y-4">
+            <p className="text-sm text-muted">Match = same letter as {nback[protocol.difficulty].n === 1 ? 'the previous one' : nback[protocol.difficulty].n + ' letters back'}</p>
+            <p key={view.trialStart} className="measurement text-7xl font-semibold">{view.task}</p>
+            <button className="primary" disabled={view.pressed} onClick={()=>tick(1)}>{view.pressed ? 'Match recorded' : 'Match · space'}</button>
+            <p role="status">{view.feedback}</p>
+          </div>}
+          {p.kind === 'subtraction' && <div className="space-y-3" aria-live="polite">
+            <p className="text-muted">Speak aloud · no typing</p>
+            <p className="measurement text-5xl font-medium">{view.counting.from} − {view.counting.step}</p>
+            <p className="text-lg">Count down from {view.counting.from}, subtracting {view.counting.step} each time</p>
+            <p className="h-7 text-lg font-semibold text-red-800">{view.hurry && 'Please go faster'}</p>
+          </div>}
+          {p.kind === 'speech' && <div className="mx-auto max-w-lg space-y-3 rounded-xl border border-border p-6">
+            <p className="text-muted">Your topic · prepare silently</p>
+            <p className="text-2xl font-medium">{view.topic}</p>
+          </div>}
+          {p.kind === 'box' && <div className="relative mx-auto size-60">
+            <div className="absolute inset-4 rounded-lg border-2 border-teal-300 bg-teal-50"/>
+            <span className="absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary motion-reduce:hidden"
+              style={{left:'calc(1rem + ' + square.x + ' * (100% - 2rem))',top:'calc(1rem + ' + square.y + ' * (100% - 2rem))'}}/>
+            <span className="absolute inset-0 grid place-items-center text-xl font-medium text-primary">{square.cue} · {square.seconds}s</span>
+          </div>}
+          {script && <div className="mx-auto max-w-lg space-y-3">
+            {script.cue && <p className={'text-2xl font-semibold ' + (script.cue === 'Tense' ? 'text-amber-800' : 'text-primary')}>{script.cue} · {script.seconds}s</p>}
+            <p className="text-2xl">{script.step}</p>
+          </div>}
+          {p.kind === 'nature' && <NatureScene elapsed={view.elapsed}/>}
           {p.kind === 'breathing' && <div className="relative mx-auto grid size-60 place-items-center">
             <div className="absolute inset-0 rounded-full border border-teal-300 bg-teal-50 motion-reduce:!transform-none"
               style={{transform:'scale(' + pace.scale + ')'}}/>
@@ -328,7 +378,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           {recording && <LabResults session={recording.session} signals={recording.signals}/>}
           {status === 'error' && <p role="alert">Unable to save. Check browser storage and whether the study changed in another tab.</p>}
           {protocol.demo ? <button className="primary" onClick={exit}>Finish demo</button> : status === 'saved' ? <button className="primary" onClick={exit}>Saved · Return to lab</button> :
-            <button className="primary" disabled={status === 'saving'} onClick={persist}>{online?'View temporary dashboard':'Save session on this device'}</button>}
+            <button className="primary" disabled={status === 'saving'} onClick={persist}>Save session on this device</button>}
         </div>}
     </div>
   </dialog>
