@@ -6,7 +6,7 @@ import type {pipeline} from './v2/pipeline'
 import {recorder} from './record'
 import {preferences} from '../research/preferences'
 
-function attach(element: HTMLVideoElement, stream: MediaStream|null) {
+export function attachCameraStream(element: HTMLVideoElement, stream: MediaStream|null) {
   element.srcObject=stream
 }
 
@@ -61,7 +61,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
       window.clearInterval(watchdog)
       if (callback) element.cancelVideoFrameCallback(callback)
       stream?.getTracks().forEach(track=>track.stop())
-      attach(element,null)
+      attachCameraStream(element,null)
       face?.close()
     }
     function fail() {
@@ -83,7 +83,7 @@ export function useCamera(video: RefObject<HTMLVideoElement|null>,legacy=false) 
       stream=media
       const track=media.getVideoTracks()[0]
       track.onended=fail
-      attach(element,media)
+      attachCameraStream(element,media)
       await element.play()
       const devices=await navigator.mediaDevices.enumerateDevices()
       if (closed) return

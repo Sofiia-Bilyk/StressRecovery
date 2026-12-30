@@ -1,11 +1,18 @@
 import {useEffect,useEffectEvent,useRef,useState} from 'react'
 import {useCamera} from '../webcam/useCamera'
+import {useFingertip} from './useFingertip'
 import {link,type Link} from './link'
 import {fromLaptop,packet} from './protocol'
 
 export default function Phone({token}:{token:string}){
   const video=useRef<HTMLVideoElement>(null)
-  const camera=useCamera(video)
+  const face=useCamera(video)
+  const fingertip=useFingertip(video)
+  const [mode,setMode]=useState<'face'|'fingertip'>('face')
+  const selected=useRef(mode)
+  const camera=mode==='face'?face:fingertip
+  // Pairing can precede camera selection. Resolve the mode when a command arrives.
+  function currentCamera(){return selected.current==='face'?face:fingertip}
   const [opening,setOpening]=useState(false)
   const [stage,setStage]=useState<'invite'|'pairing'|'setup'|'running'|'paused'|'done'>('invite')
   const session=useRef<Link|null>(null)
@@ -19,7 +26,7 @@ export default function Phone({token}:{token:string}){
     if(stopped.current)return
     stopped.current=true
     session.current?.close()
-    camera.stop()
+    currentCamera().stop()
     setError(reason)
     setStage('done')
   }
@@ -35,16 +42,16 @@ export default function Phone({token}:{token:string}){
           session.current?.send({kind:'pong',sent:msg.sent,at:performance.now()})
         }else if(msg.kind==='pause'){
           paused.current=true
-          camera.pause(true)
+          currentCamera().pause(true)
           setStage('paused')
         }else{
           started.current=true
           paused.current=false
-          camera.transmit(()=>paused.current?null:performance.now()-msg.origin,r=>{
+          currentCamera().transmit(()=>paused.current?null:performance.now()-msg.origin,r=>{
             const value=packet(r,msg.epoch)
             if(value&&!paused.current)session.current?.send(value)
           })
-          camera.pause(false)
+          currentCamera().pause(false)
           setStage('running')
         }
       },reason=>finish(!paired.current||!started.current?reason:''))
@@ -66,7 +73,7 @@ export default function Phone({token}:{token:string}){
     }).catch(()=>{})
     return ()=>{released=true;void lock?.release()}
   },[stage])
-  const hide=useEffectEvent(()=>{if(document.hidden&&(session.current||camera.active))finish('The phone page was hidden. Keep this page open while pairing and recording.')})
+  const hide=useEffectEvent(()=>{if(document.hidden&&(session.current||camera.active||opening))finish('The phone page was hidden. Keep this page open while pairing and recording.')})
   useEffect(()=>{
     const onHide=()=>hide()
     document.addEventListener('visibilitychange',onHide)
@@ -75,10 +82,10 @@ export default function Phone({token}:{token:string}){
   useEffect(()=>{
     if(stage!=='setup'&&stage!=='running')return
     const message=camera.active?camera.quality+' · '+camera.message:camera.message||'Enable the camera on your phone.'
-    session.current?.send({kind:'status',message:stage==='running'&&camera.active?camera.message:message,
+    session.current?.send({kind:'status',mode,message:stage==='running'&&camera.active?camera.message:message,
       startable:camera.active&&(camera.ready||camera.remaining===0)})
     if(started.current&&!camera.active)endOnLoss()
-  },[stage,camera.active,camera.ready,camera.remaining,camera.message,camera.quality])
+  },[stage,mode,camera.active,camera.ready,camera.remaining,camera.message,camera.quality])
   return <main className="lab mx-auto max-w-md space-y-4 p-5 text-center">
     <p className="font-semibold text-primary">BaseLine · Virtual Lab</p>
     <h1 className="text-2xl font-semibold">Phone camera</h1>
@@ -90,9 +97,20 @@ export default function Phone({token}:{token:string}){
         <div className={camera.active&&stage!=='paused'?'relative overflow-hidden rounded-xl':'hidden'}>
           <video ref={video} muted playsInline className="mx-auto max-h-[45dvh] w-full object-contain" style={{transform:'scaleX(-1)'}}/>
         </div>
+      {(stage==='invite'||stage==='setup')&&!camera.active&&<label className="block">
+        Measurement mode <select value={mode} disabled={opening} onChange={e=>{
+          const choice=e.target.value==='fingertip'?'fingertip':'face'
+          selected.current=choice
+          setMode(choice)
+        }}>
+          <option value="face">Face camera</option>
+          <option value="fingertip">Fingertip pulse · rear camera and flashlight</option>
+        </select>
+      </label>}
+      {mode==='fingertip'&&<p>Rest your hand on the desk. Gently cover the rear lens and flashlight with the pad of one finger. Keep contact during each phase. Lift your finger if it feels warm.</p>}
       {stage==='invite'&&<>
         <p>Only join a session you recognize. PeerJS helps connect the devices. Your phone processes video locally and shares pulse measurements, signal quality and timing with the paired laptop. No video or audio is sent.</p>
-        <p>On iPhone, enabling the front camera first may help the browser find the laptop. The camera stays local and stops if pairing fails.</p>
+        <p>On iPhone, enabling the camera first may help the browser find the laptop. The camera stays local and stops if pairing fails.</p>
         <div><button className="primary" disabled={opening} onClick={cameraFirst}>Allow camera and pair</button></div>
         {camera.message&&<p role="status">{camera.message}</p>}
         <button disabled={opening} onClick={connect}>Pair with laptop</button>
@@ -109,7 +127,7 @@ export default function Phone({token}:{token:string}){
             setOpening(false)
           }}>I agree · Enable phone camera</button>:
           <p>{camera.quality} · {camera.ready||!camera.remaining?'Start the session on the laptop.':'Hold still · '+camera.remaining+'s remaining'}</p>)}
-        <p>Prop up the phone facing you in steady light. Keep this page visible and the screen awake. Switching apps ends the connection.</p>
+        <p>{mode==='face'&&'Prop up the phone facing you in steady light. '}Keep this page visible and the screen awake. Switching apps ends the connection.</p>
       </>}
       {stage!=='invite'&&<button onClick={()=>finish()}>Disconnect phone</button>}
     </>}

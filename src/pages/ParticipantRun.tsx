@@ -188,7 +188,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
       </div>}
       {requested && <div inert={status!=='camera'} className={status==='camera' ? 'mx-auto max-w-xl space-y-4' : 'pointer-events-none fixed left-0 top-0 size-2 overflow-hidden opacity-0'}>
         <h1 className="text-2xl font-semibold">Optional webcam calibration</h1>
-        <p>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light. You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
+        <p>{phone.active?'Follow the instructions for the selected camera mode on your phone.':<>{protocol.phases.find(item=>item.kind==='calibration')?.instructions} Face a steady light.</>} You can start after 15 seconds even if no pulse is detected. No video or face landmarks are saved.</p>
         {phone.active && status!=='camera' ? null : phone.active ? <div className="space-y-3">
           <p role="status" className={phone.message.includes('Generate a new QR')?'font-medium text-red-800':''}>{phone.message}</p>
           {phone.qr&&<>
@@ -236,7 +236,7 @@ export default function ParticipantRun({study, close, saved}: Props) {
           {camera.active && <button onClick={()=>camera.open(camera.selected)}>Retry calibration</button>}
           <button onClick={()=>start()}>Continue without camera</button>
         </div>
-        {!legacy&&!camera.active&&<p className="text-muted">Phone mode uses PulseLab V2 on your phone. PeerJS handles pairing. Only derived measurements and status travel directly to this laptop.</p>}
+        {!legacy&&!camera.active&&<p className="text-muted">On the phone, choose Face camera or Fingertip pulse with a compatible rear flashlight. PeerJS handles pairing. Only derived measurements and status travel directly to this laptop.</p>}
         </>}
       </div>}
       {status==='band' && <div className="mx-auto max-w-xl space-y-4">

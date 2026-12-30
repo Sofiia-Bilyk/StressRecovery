@@ -6,6 +6,7 @@ import {compareReference} from '../../webcam/compare'
 import type {Signal} from '../../types/signal'
 
 export default function WebcamQuality({hr,wave,signals}: {hr: Signal,wave?:Signal,signals:Signal[]}) {
+  const finger=hr.method==='contact-ppg'
   const v2=hr.channels[1]?.id==='sqi'
   const rows=useMemo(()=>wave&&!v2?explorePulse(wave):[],[wave,v2])
   const extra=signals.filter(s=>s.method==='webcam-rppg'&&['IBI','RESP'].includes(s.type))
@@ -15,8 +16,8 @@ export default function WebcamQuality({hr,wave,signals}: {hr: Signal,wave?:Signa
   const total=hr.timestampsMs.length
   const good=channel.values.filter(n=>n!=null).length
   function download() {
-    if(v2)return save('pulselab-estimates.csv',toCsv([
-      ['timestampMs',...hr.channels.map(c=>c.id),'respiratoryRate','regularity'],
+    if(v2)return save(finger?'fingertip-estimates.csv':'pulselab-estimates.csv',toCsv([
+      ['timestampMs',...hr.channels.map(c=>c.id),...(finger?[]:['respiratoryRate','regularity'])],
       ...hr.timestampsMs.map((t,i)=>[t,...hr.channels.map(c=>c.values[i]),...extra.filter(s=>s.type==='RESP').flatMap(s=>s.channels.map(c=>c.values[i]))])
     ]))
     const lines=hr.timestampsMs.map((t,i)=>[t,channel.values[i],channel.quality?.[i],hr.channels[1]?.values[i],grade(channel.values[i],hr.channels[1]?.values[i]??null)].join(','))
@@ -34,13 +35,13 @@ export default function WebcamQuality({hr,wave,signals}: {hr: Signal,wave?:Signa
     } catch (error) { setReport(String(error)) }
   }
   return <section className="my-6 space-y-3 rounded-panel border border-border p-5 text-sm">
-    <h2 className="font-semibold">Webcam estimates · Experimental</h2>
+    <h2 className="font-semibold">{finger?'Fingertip pulse':'Webcam estimates'} · Experimental</h2>
     {v2 ? <>
-      <p>PulseLab V2 · {good} of {total} usable HR updates · {hr.channels.find(c=>c.id==='crossPhase')?.values.filter(v=>v===1).length} windows spanning phases excluded</p>
-      <p>Analysis uses accepted rates before Kalman smoothing. Times mark the last input frame. Allow at least 10 seconds after a phase change before interpreting HR. Short phases can have no usable HR. The tracked rate and SQI are diagnostics. SQI is a signal score, not a probability of accuracy.</p>
+      <p>{finger?'Phone fingertip':'PulseLab V2'} · {good} of {total} usable HR updates · {hr.channels.find(c=>c.id==='crossPhase')?.values.filter(v=>v===1).length} windows spanning phases excluded</p>
+      {finger?<p>Heart rate uses the preceding 10 seconds of continuous fingertip contact. Weak signals and windows crossing a phase boundary leave gaps.</p>:<p>Analysis uses accepted rates before Kalman smoothing. Times mark the last input frame. Allow at least 10 seconds after a phase change before interpreting HR. Short phases can have no usable HR. The tracked rate and SQI are diagnostics. SQI is a signal score, not a probability of accuracy.</p>}
       <details>
-        <summary className="cursor-pointer">Timing, pulse variability and respiratory estimates</summary>
-        <p>Session averages below include available values only. Pulse intervals are optical. Variability needs 30 s of clean beats and respiration needs 45 s with agreement between interval and amplitude rhythms. These exploratory measures can span phases and are excluded from recovery metrics.</p>
+        <summary className="cursor-pointer">{finger?'Timing and signal quality':'Timing, pulse variability and respiratory estimates'}</summary>
+        {!finger&&<p>Session averages below include available values only. Pulse intervals are optical. Variability needs 30 s of clean beats and respiration needs 45 s with agreement between interval and amplitude rhythms. These exploratory measures can span phases and are excluded from recovery metrics.</p>}
         {metrics.map(c=>{
           const values=c.values.filter((v):v is number=>v!==null)
           return <p key={c.id}>{c.name} · {values.length?(values.reduce((a,b)=>a+b,0)/values.length).toFixed(2)+' '+c.unit+' ('+values.length+' samples)':'Unavailable'}</p>

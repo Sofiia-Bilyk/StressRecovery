@@ -1,3 +1,4 @@
+import {isCameraSignal} from '../types/signal.ts'
 import { useEffect, useId, useMemo, useState } from 'react'
 import {isPico} from '../lab/pico'
 
@@ -262,8 +263,8 @@ function SessionOverview({
   }
 
   if(analysis)return <Analysis signals={signals} session={session}/>
-  const webcam=signals.find(s=>s.method==='webcam-rppg' && s.type==='HR')
-  const wave=signals.find(s=>s.method==='webcam-rppg' && s.type==='BVP')
+  const webcam=signals.find(s=>isCameraSignal(s) && s.type==='HR')
+  const wave=signals.find(s=>isCameraSignal(s) && s.type==='BVP')
   if (recoveryOnly) return <>
     {webcam && <WebcamQuality hr={webcam} wave={wave} signals={signals}/>}
     <LabResults signals={signals} session={session}/>
@@ -275,7 +276,7 @@ function SessionOverview({
   )
     .map((type) =>
       signals.find(
-        (signal) => signal.type === type && (!signal.isProcessed || signal.method==='webcam-rppg' || isPico(signal) || signal.channels[0]?.id==='emg-rms')
+        (signal) => signal.type === type && (!signal.isProcessed || isCameraSignal(signal) || isPico(signal) || signal.channels[0]?.id==='emg-rms')
       )
     )
     .filter((signal) => signal !== undefined)

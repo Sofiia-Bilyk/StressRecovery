@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {PeerServer} from 'peer'
 import jsQR from 'jsqr'
 import {PNG} from 'pngjs'
+const fingertip=!!process.env.FINGERTIP
 let signal
 if(!process.env.PUBLIC_SIGNAL){
   process.env.VITE_PEER_HOST='127.0.0.1'
@@ -33,6 +34,28 @@ try{
       }
     })
   }
+  if(fingertip)await phone.addInitScript(()=>{
+    const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia=async options=>{
+      if(options.video?.facingMode?.exact!=='environment')return request(options)
+      window.requestedRear=true
+      const stream=await request({video:true,audio:false})
+      const track=stream.getVideoTracks()[0]
+      const settings=track.getSettings.bind(track)
+      window.light=false
+      track.getCapabilities=()=>({torch:!window.noTorch})
+      track.applyConstraints=async constraints=>{window.light=constraints.advanced[0].torch}
+      track.getSettings=()=>({...settings(),facingMode:'environment',torch:window.light})
+      return stream
+    }
+    const draw=CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage=function(...args){
+      if(this.canvas.width!==16||this.canvas.height!==16)return draw.apply(this,args)
+      const pulse=Math.sin(2*Math.PI*1.2*performance.now()/1000)
+      this.fillStyle=window.light?'rgb(255,'+Math.round(76+2*pulse)+',45)':'black'
+      this.fillRect(0,0,16,16)
+    }
+  })
   await phone.route('**/v2/engine/tracking.ts*',route=>route.fulfill({
     contentType:'application/javascript',
     body:`export class Tracker {
@@ -66,6 +89,14 @@ try{
   expect(new URL(url).origin).toBe(new URL(page.url()).origin)
   await phone.goto(url)
   const tap=name=>phone.getByRole('button',{name,exact:true}).tap()
+  if(fingertip){
+    await phone.getByLabel('Measurement mode').selectOption('fingertip')
+    await phone.evaluate(()=>{window.noTorch=true})
+    await tap('Allow camera and pair')
+    await expect(phone.getByRole('status')).toContainText('flashlight unavailable')
+    expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
+    await phone.evaluate(()=>{window.noTorch=false;window.opens=0})
+  }
   if(process.env.CAMERA_FIRST){
     expect(await phone.evaluate(()=>window.opens)).toBe(0)
     await tap('Allow camera and pair')
@@ -80,11 +111,13 @@ try{
   expect(phone.url()).not.toContain('#phone=')
   await expect(image).toBeHidden()
   await expect(phone.getByText(/Signal detected/)).toBeVisible({timeout:35000})
+  if(fingertip)expect(await phone.evaluate(()=>window.requestedRear&&window.light)).toBe(true)
   await click('Start with phone')
   await phone.getByText(/Recording · follow/).waitFor()
   await click('Pause')
   await phone.getByText('Paused by laptop').waitFor()
   expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].enabled)).toBe(false)
+  if(fingertip)expect(await phone.evaluate(()=>window.light)).toBe(false)
   await click('Resume session')
   await phone.getByText(/Recording · follow/).waitFor()
   expect(await page.evaluate(()=>window.opens)).toBe(0)
@@ -103,10 +136,12 @@ try{
     await click('Saved · Return to lab')
     await page.reload()
     await click('V2 verification')
-    await expect(page.getByText(/PulseLab V2 · [1-9].*usable HR updates/)).toBeVisible()
+    await expect(page.getByText(fingertip?/Phone fingertip · [1-9].*usable HR updates/:/PulseLab V2 · [1-9].*usable HR updates/)).toBeVisible()
     const file=page.waitForEvent('download')
     await click('Download estimates and quality CSV')
-    const rows=(await readFile(await (await file).path(),'utf8')).trim().split(/\r?\n/).slice(1).map(l=>l.split(','))
+    const csv=await file
+    if(fingertip)expect(csv.suggestedFilename()).toBe('fingertip-estimates.csv')
+    const rows=(await readFile(await csv.path(),'utf8')).trim().split(/\r?\n/).slice(1).map(l=>l.split(','))
     expect(rows.length).toBeGreaterThanOrEqual(20)
     const usable=rows.filter(r=>r[1])
     expect(usable.length).toBeGreaterThan(2)
@@ -122,7 +157,7 @@ try{
     expect(await phone.evaluate(()=>window.stream.getVideoTracks()[0].readyState)).toBe('ended')
     console.log('Used QR rejected and phone camera released')
   }
-}finally{
+}catch(error){process.exitCode=1;throw error}finally{
   await browser.close()
   await server.close()
   signal?.close()

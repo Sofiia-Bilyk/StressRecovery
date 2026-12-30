@@ -5,6 +5,7 @@ import type {Link} from './link'
 import {fromPhone} from './protocol'
 
 function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
+  let mode:'face'|'fingertip'='face'
   let channel:Link|undefined
   let ended=false,timer=0,epoch=0,paused=false
   let recorder:ReturnType<typeof v2Recorder>|undefined
@@ -53,8 +54,9 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
       else if(Math.abs(best.delta-offset)>100){failed();return}
       calibrated=samples.length>=3
     }else if(msg.kind==='status'){
+      mode=msg.mode
       canStart=msg.startable
-      info=msg.message
+      info=(mode==='fingertip'?'Fingertip pulse · ':'')+msg.message
     }else{
       const t=elapsed?.()
       if(!paused&&msg.epoch===epoch&&t!=null)recorder?.write(msg.value,t)
@@ -83,8 +85,8 @@ function hostSession(update:(message:string,ready:boolean,qr?:string)=>void){
     start(run:ReturnType<typeof begin>,clock:()=>number|null){
       if(ended||!calibrated||!canStart)return
       elapsed=clock
-      recorder=v2Recorder(run,[],true)
-      run.session.events.push({id:crypto.randomUUID(),type:'camera-consent',timestampMs:0,description:'Phone camera · PulseLab V2 · derived measurements only'})
+      recorder=v2Recorder(run,[],mode)
+      run.session.events.push({id:crypto.randomUUID(),type:'camera-consent',timestampMs:0,description:(mode==='face'?'Phone camera · PulseLab V2':'Phone fingertip · contact PPG')+' · derived measurements only'})
       resume()
     },
     tick(t:number){recorder?.tick(t)},

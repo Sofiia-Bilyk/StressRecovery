@@ -1,3 +1,4 @@
+import {isCameraSignal} from '../types/signal.ts'
 import { useEffect, useState } from 'react'
 import { getSessionSignals } from '../storage/recordingRepository'
 import type { Study } from '../types/study'
@@ -54,7 +55,7 @@ async function observations(study: Study, sessions: Session[]) {
         if (valid.length)
           rows.push({
             ...base,
-            measure: [signal.type, c.name, c.unit, signal.method==='webcam-rppg'?signal.deviceName??signal.method:signal.method].join(' · '),
+            measure: [signal.type, c.name, c.unit, isCameraSignal(signal)?signal.deviceName??signal.method:signal.method].join(' · '),
             value: mean(valid),
           })
       }

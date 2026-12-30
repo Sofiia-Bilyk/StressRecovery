@@ -4,6 +4,7 @@ export type MeasurementMethod =
   | 'wearable'
   | 'laboratory-sensor'
   | 'webcam-rppg'
+  | 'contact-ppg'
   | 'self-report'
   | 'behavioral-task'
   | 'derived'
@@ -43,4 +44,8 @@ export interface Signal {
 
   deviceName?: string
   processingDescription?: string
+}
+
+export function isCameraSignal(signal: Signal) {
+  return signal.method === 'webcam-rppg' || signal.method === 'contact-ppg'
 }

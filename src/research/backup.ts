@@ -1,3 +1,4 @@
+import {isCameraSignal} from '../types/signal.ts'
 import { z } from 'zod'
 import { types, phaseTypes, type Bundle } from './data.ts'
 import { templates, sources } from '../lab/protocol.ts'
@@ -71,6 +72,7 @@ const schema = z.object({
         'wearable',
         'laboratory-sensor',
         'webcam-rppg',
+        'contact-ppg',
         'self-report',
         'behavioral-task',
         'derived',
@@ -134,7 +136,7 @@ export function restore(input: unknown): Bundle {
     if (
       !validateSignal(s).isValid &&
       !(
-        s.method === 'webcam-rppg' &&
+        isCameraSignal(s) &&
         !s.timestampsMs.length &&
         s.channels.length &&
         s.channels.every((c) => !c.values.length)

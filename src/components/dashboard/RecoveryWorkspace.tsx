@@ -1,3 +1,4 @@
+import {isCameraSignal} from '../../types/signal.ts'
 import { useMemo, useState } from 'react'
 import {isPico} from '../../lab/pico'
 import type { Session } from '../../types/session'
@@ -151,7 +152,7 @@ export default function RecoveryWorkspace({ signals, session }: { signals: Signa
   const reference = references.find(p => p.id === baselineId)
     ?? references.find(p => p.type === 'working-baseline') ?? references[0]
   const profiles = useMemo(() => reference ? signals
-    .filter(s => (!s.isProcessed || s.method==='webcam-rppg' || isPico(s) || s.channels[0]?.id==='emg-rms') && s.channels[0] && ['HR', 'EDA', 'TEMP', 'EMG'].includes(s.type))
+    .filter(s => (!s.isProcessed || isCameraSignal(s) || isPico(s) || s.channels[0]?.id==='emg-rms') && s.channels[0] && ['HR', 'EDA', 'TEMP', 'EMG'].includes(s.type))
     .map(s => analyzeRecovery(s, phases, reference, settings)) : [],
   [signals, phases, reference, settings])
   const ratingSignal = signals.find(s => !s.isProcessed && s.type === 'subjective-stress')

@@ -1,3 +1,4 @@
+import {isCameraSignal} from '../../types/signal.ts'
 import { useEffect, useRef } from 'react'
 
 import * as echarts from 'echarts/core'
@@ -76,7 +77,7 @@ export default function SignalChart({
 
   const channel = signal.channels[0]
   const color = getSignalColor(signal.type)
-  const label = signal.method==='webcam-rppg' ? channel.name : signalLabels[signal.type]
+  const label = isCameraSignal(signal) ? channel.name : signalLabels[signal.type]
 
   useEffect(() => {
     const container = chartRef.current
